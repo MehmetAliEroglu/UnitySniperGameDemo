@@ -1,47 +1,95 @@
 using UnityEngine;
 
+/// <summary>
+/// Kamera üzerindeki "his" efektleri: ateş tepmesi, sarsıntı (shake) ve anlık darbeler (kick).
+/// MainCamera üzerinde durur; bakış yönünü CameraRoot yönetir, bu script sadece üstüne ofset ekler.
+/// Kare hızından bağımsızdır.
+/// </summary>
 public class CameraRecoil : MonoBehaviour
 {
     [Header("Recoil Settings")]
-    [Tooltip("How much will it kick up vertically?")]
+    [Tooltip("Dikeyde ne kadar zıplasın (derece)?")]
     public float recoilUp = 2f;
-    [Tooltip("How much will it randomly kick to the sides?")]
+    [Tooltip("Yanlara rastgele ne kadar kaysın (derece)?")]
     public float recoilSide = 1f;
+    [Tooltip("Rastgele yatma (roll) miktarı (derece).")]
+    public float recoilRoll = 1.5f;
+    [Tooltip("Tepmenin ne kadarı anında uygulansın (0-1). Yüksek = daha sert, 'tok' vuruş.")]
+    [Range(0f, 1f)] public float instantKick = 0.4f;
 
     [Header("Speed Settings")]
-    [Tooltip("How 'snappy' the recoil is. Higher value = sharper kick.")]
+    [Tooltip("Tepmenin keskinliği. Yüksek = daha ani.")]
     public float snappiness = 6f;
-    [Tooltip("How fast the camera returns to its original position.")]
+    [Tooltip("Kameranın eski açısına dönüş hızı.")]
     public float returnSpeed = 2f;
+    [Tooltip("Slow-motion'da tepme de yavaşlasın mı? (Max Payne hissi)")]
+    public bool scaleWithTime = true;
 
-    // Internal calculation variables
-    private Vector3 currentRotation;
-    private Vector3 targetRotation;
+    [Header("Shake")]
+    [Tooltip("Sarsıntı 1'deyken maksimum açı (derece).")]
+    public float maxShakeAngle = 3f;
+    public float shakeFrequency = 22f;
+    [Tooltip("Sarsıntının saniyede sönme hızı.")]
+    public float shakeDecay = 2.5f;
+
+    Vector3 currentRotation;
+    Vector3 targetRotation;
+    float trauma;
+    float seed;
+
+    void Awake()
+    {
+        seed = Random.value * 100f;
+    }
 
     void LateUpdate()
     {
-        // 1. Slowly return target rotation to zero (original state)
-        targetRotation = Vector3.Lerp(targetRotation, Vector3.zero, returnSpeed * Time.deltaTime);
+        float dt = scaleWithTime ? Time.deltaTime : Time.unscaledDeltaTime;
+        float dtU = Time.unscaledDeltaTime;
 
-        // 2. Move current rotation towards target snappily
-        currentRotation = Vector3.Slerp(currentRotation, targetRotation, snappiness * Time.fixedDeltaTime);
+        // 1. Hedef tepme yavaşça sıfıra döner
+        targetRotation = Vector3.Lerp(targetRotation, Vector3.zero, 1f - Mathf.Exp(-returnSpeed * dt));
+        // 2. Mevcut açı hedefe keskin şekilde yaklaşır
+        currentRotation = Vector3.Lerp(currentRotation, targetRotation, 1f - Mathf.Exp(-snappiness * dt));
 
-        // 3. Add this calculated instant rotation to the camera's current angle
-        // Important: Your mouse look script shouldn't override this rotation. 
-        // Usually, running this script after the mouse look script or attaching it directly to the camera works.
-        transform.localRotation = Quaternion.Euler(currentRotation);
+        // 3. Sarsıntı (trauma² ile: küçük darbeler hafif, büyükler sert)
+        trauma = Mathf.Max(0f, trauma - shakeDecay * dtU);
+        Vector3 shake = Vector3.zero;
+        if (trauma > 0f)
+        {
+            float t = Time.unscaledTime * shakeFrequency;
+            float amount = trauma * trauma * maxShakeAngle;
+            shake = new Vector3(
+                (Mathf.PerlinNoise(seed, t) - 0.5f) * 2f * amount,
+                (Mathf.PerlinNoise(seed + 10f, t) - 0.5f) * 2f * amount,
+                (Mathf.PerlinNoise(seed + 20f, t) - 0.5f) * amount);
+        }
+
+        transform.localRotation = Quaternion.Euler(currentRotation + shake);
     }
 
-    // CALL THIS FUNCTION FROM YOUR SHOOTING SCRIPT
+    /// <summary>Ateş edilince çağır.</summary>
     public void FireRecoil()
     {
-        // Determine a random left/right value
-        float randomSide = Random.Range(-recoilSide, recoilSide);
+        // Negatif X kamerayı yukarı kaldırır.
+        Vector3 kick = new Vector3(
+            -recoilUp,
+            Random.Range(-recoilSide, recoilSide),
+            Random.Range(-recoilRoll, recoilRoll));
 
-        // Add an instant "kick" to the target rotation
-        // X axis controls looking up, Y axis controls left/right, Z axis controls tilt.
-        // In FPS games, usually X (up) and a bit of Y (side) are sufficient.
-        // Negative X value rotates the camera upward.
-        targetRotation += new Vector3(-recoilUp, randomSide, 0f);
+        targetRotation += kick;
+        currentRotation += kick * instantKick; // anlık "tok" vuruş
+    }
+
+    /// <summary>Kamera sarsıntısı ekle (0-1 arası, birikir).</summary>
+    public void AddShake(float amount)
+    {
+        trauma = Mathf.Clamp01(trauma + amount);
+    }
+
+    /// <summary>Anlık açı darbesi (ör. iniş, patlama). Euler derece.</summary>
+    public void AddKick(Vector3 euler)
+    {
+        targetRotation += euler;
     }
 }

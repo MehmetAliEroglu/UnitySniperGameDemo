@@ -1,31 +1,40 @@
-﻿/*using UnityEngine;
+﻿using System;
+using System.Collections.Generic;
+using UnityEngine;
 using UnityEngine.UI;
-using System;
 
+/// <summary>
+/// Rigidbody tabanlı FPS kontrolcüsü.
+/// - Eğim/merdiven desteği: zemine yapışma (ground snap), eğime paralel hareket, basamak çıkma (step-up)
+/// - Akıcı kamera: ham mouse girdisi, basamak/iniş yumuşatma, yürürken kamera eğilmesi (tilt), head bob
+/// - Silah hissi: sway, bob, koşu pozu, geri tepme
+/// - FOV ve hassasiyet tek merkezden yönetilir (silah SetAimState ile bildirir)
+/// </summary>
 [RequireComponent(typeof(Rigidbody))]
+[RequireComponent(typeof(CapsuleCollider))]
 public class FixedControllerPro : MonoBehaviour
 {
-    private Rigidbody rb;
+    Rigidbody rb;
+    CapsuleCollider capCollider;
 
-    #region Recoil System
-    [Header("Recoil System")]
-    // Silahın ne kadar yukarı tepeceği
-    public float recoilX = 2f;
-    // Silahın ne kadar sağa/sola tepeceği (Rastgelelik için)
-    public float recoilY = 0.5f;
-    // Silahın ne kadar geriye tepeceği (Kickback - Görsel)
-    public float recoilZ = 0.35f;
-
-    // Tepmenin ne kadar sert olacağı (Yüksek = Küt diye vurur)
-    public float snappiness = 6f;
-    // Silahın eski yerine ne kadar hızlı döneceği (Düşük = Kontrol zorlaşır)
-    public float returnSpeed = 2f;
-
-    private Vector3 currentRecoilRotation;
-    private Vector3 targetRecoilRotation;
+    #region Inspector: Bullet Camera
+    [Header("Bullet Camera State")]
+    [Tooltip("Mermi kamerası aktifken true olur; oyuncu hareketi ve kamera durur.")]
+    public bool isControllingBullet = false;
     #endregion
 
-    #region Camera
+    #region Inspector: Weapon Recoil
+    [Header("Weapon Recoil (silah modeli)")]
+    public float recoilX = 0.2f;
+    public float recoilY = 0.05f;
+    public float recoilZ = 0.1f;
+    public float snappiness = 15f;
+    public float returnSpeed = 5f;
+    [Tooltip("Ateş edince silahın geriye kayma miktarı (metre).")]
+    public float recoilKickback = 0.06f;
+    #endregion
+
+    #region Inspector: Camera
     [Header("Camera")]
     public Camera playerCamera;
     public Transform cameraRoot;
@@ -33,931 +42,27 @@ public class FixedControllerPro : MonoBehaviour
     public bool invertCamera = false;
     public bool cameraCanMove = true;
     [Range(.1f, 10f)] public float mouseSensitivity = 2f;
-    [Range(40f, 90f)] public float maxLookAngle = 50f;
+    [Range(40f, 89f)] public float maxLookAngle = 80f;
 
-    [Header("Cursor & Crosshair")]
-    public bool lockCursor = true;
-    public bool crosshair = true;
-    public Image crosshairImage;
-    public Color crosshairColor = Color.white;
-
-    private float yaw;
-    private float pitch;
-
-    [Header("Zoom")]
-    public bool enableZoom = true;
-    public bool holdToZoom = false;
-    public KeyCode zoomKey = KeyCode.Mouse1;
-    [Range(.1f, 179f)] public float zoomFOV = 30f;
-    [Range(.1f, 20f)] public float zoomStepTime = 5f;
-    private bool isZoomed = false;
-
-    [Header("Scope Overlay (UI)")]
-    public CanvasGroup scopeOverlay;
-    public float scopeFadeSpeed = 10f;
-
-    [Header("Sensitivity Scaling")]
-    [Tooltip("Zoom'da hassasiyeti otomatik düşür")]
-    public bool scaleSensitivityWithFOV = true;
-    [Range(.05f, 1f)] public float zoomSensitivityMultiplier = 0.5f;
-    private float currentSensitivity;
-    #endregion
-
-    #region Movement
-    [Header("Movement")]
-    public bool playerCanMove = true;
-    public float walkSpeed = 5f;
-    public float maxVelocityChange = 10f;
-
-    private bool isWalking = false;
-
-    [Header("Sprint")]
-    public bool enableSprint = true;
-    public bool unlimitedSprint = false;
-    public KeyCode sprintKey = KeyCode.LeftShift;
-    public float sprintSpeed = 7f;
-    public float sprintDuration = 5f;
-    public float sprintCooldown = .5f;
-    public float sprintFOV = 80f;
-    public float sprintFOVStepTime = 10f;
-
-    [Header("Sprint Bar (UI)")]
-    public bool useSprintBar = true;
-    public bool hideBarWhenFull = true;
-    public Image sprintBarBG;
-    public Image sprintBar;
-    [Range(.1f, .5f)] public float sprintBarWidthPercent = .3f;
-    [Range(.001f, .025f)] public float sprintBarHeightPercent = .015f;
-
-    private CanvasGroup sprintBarCG;
-    private bool isSprinting = false;
-    private float sprintRemaining;
-    private float sprintBarWidth;
-    private float sprintBarHeight;
-    private bool isSprintCooldown = false;
-    private float sprintCooldownReset;
-
-    [Header("Jump")]
-    public bool enableJump = true;
-    public KeyCode jumpKey = KeyCode.Space;
-    public float jumpPower = 5f;
-    private bool isGrounded = false;
-
-    [Header("Crouch")]
-    public bool enableCrouch = true;
-    public bool holdToCrouch = true;
-    public KeyCode crouchKey = KeyCode.LeftControl;
-    [Range(.1f, 1f)] public float crouchHeight = .75f;
-    [Range(.1f, 1f)] public float speedReduction = .5f;
-    private bool isCrouched = false;
-    private Vector3 originalScale;
-
-    [Header("Ground Check - FIXED")]
-    public LayerMask groundLayer = ~0;
-    [Tooltip("Ground check mesafesi - çok küçükse zıplamaz")]
-    [Range(0.1f, 2f)] public float groundCheckDistance = 1.1f;
-    [Tooltip("Ground check radius - daha büyük = daha güvenilir")]
-    [Range(0.1f, 1f)] public float groundCheckRadius = 0.4f;
-    [Tooltip("Debug için ground check'i göster")]
-    public bool showGroundCheckDebug = true;
-    #endregion
-
-    #region Head Bob
-    [Header("Head Bob")]
-    public bool enableHeadBob = true;
-    public Transform joint;
-    public float bobSpeed = 10f;
-    public Vector3 bobAmount = new Vector3(.15f, .05f, 0f);
-
-    [Header("Sprint Head Bob Control")]
-    [Tooltip("Sprint'te head bob miktarını azalt")]
-    [Range(0.1f, 1f)] public float sprintBobReduction = 0.6f;
-    [Tooltip("Sprint FOV geçiş hızını azalt (titreme önleme)")]
-    [Range(0.1f, 1f)] public float sprintFOVSmoothing = 0.5f;
-
-    private Vector3 jointOriginalPos;
-    private float bobTimer = 0f;
-    #endregion
-
-    #region Weapon Sway - FIXED
-    [Header("Weapon Sway - OPTIMIZED")]
-    [Tooltip("Weapon Holder transform (Camera'nın child'ı olmalı)")]
-    public Transform weaponHolder;           // 🔹 Weapon Holder
-    [Tooltip("Ana silah transform (Weapon Holder'ın child'ı)")]
-    public Transform weapon;                 // 🔹 Ana silah
-
-    [Space(5)]
-    public float swayAmount = 1.25f;
-    public float swaySmooth = 10f;
-    public float maxSwayAngle = 7f;
-
-    [Header("Sway Reduction")]
-    public float zoomSwayReduction = 0.6f;      // Zoom'da sway azaltma
-    public float breathSwayReduction = 0.25f;   // Nefes tutmada sway azaltma
-    public float sprintSwayMultiplier = 1.5f;   // Sprint'te sway artırma
-
-    private Vector2 currentMouseDelta;
-    private Vector2 smoothedMouseDelta;
-    private Quaternion weaponOriginalRotation;
-    #endregion
-
-    #region Steady Aim (Breath)
-    [Header("Steady Aim (Breath)")]
-    public KeyCode steadyAimKey = KeyCode.LeftShift;
-    public bool useBreathLimit = true;
-    public float steadySensitivityMultiplier = 0.35f;
-    public float steadySwayMultiplier = 0.25f;
-    public float breathDuration = 4f;
-    public float breathRecovery = 1.5f;
-    private float breathRemaining;
-    private bool isHoldingBreath => isZoomed && Input.GetKey(steadyAimKey) && (!useBreathLimit || breathRemaining > 0f);
-    #endregion
-
-    #region Fall Damage
-    [Header("Fall Damage")]
-    public bool enableFallDamage = true;
-    public float safeFallSpeed = -10f;
-    public float lethalFallSpeed = -20f;
-    public float maxFallDamage = 100f;
-    public Action<float> onFallDamage;
-    private float minYVelDuringFall = 0f;
-    private bool wasGroundedLastFrame = true;
-    #endregion
-
-    private void Awake()
-    {
-        rb = GetComponent<Rigidbody>();
-        rb.constraints = RigidbodyConstraints.FreezeRotation; // Fiziksel dönüşü engelle
-        rb.linearDamping = 0f; // Yavaşlamayı kaldır
-        rb.angularDamping = 0.05f; // Dönüş sürtünmesi
-
-        if (!playerCamera) playerCamera = GetComponentInChildren<Camera>();
-
-        // 🔹 Weapon original rotation'ını kaydet
-        if (weapon) weaponOriginalRotation = weapon.localRotation;
-
-        if (crosshair && crosshairImage)
-        {
-            crosshairImage.enabled = true;
-            crosshairImage.color = crosshairColor;
-        }
-
-        playerCamera.fieldOfView = fov;
-        originalScale = transform.localScale;
-        if (joint) jointOriginalPos = joint.localPosition;
-
-        if (!unlimitedSprint)
-        {
-            sprintRemaining = sprintDuration;
-            sprintCooldownReset = sprintCooldown;
-        }
-
-        breathRemaining = breathDuration;
-        currentSensitivity = mouseSensitivity;
-
-        if (scopeOverlay) scopeOverlay.alpha = 0f;
-
-        //yaw = transform.localEulerAngles.y;
-        //rb.sleepThreshold = 0f;
-    }
-
-    private void Start()
-    {
-        if (lockCursor) Cursor.lockState = CursorLockMode.Locked;
-
-        if (!crosshair && crosshairImage) crosshairImage.gameObject.SetActive(false);
-
-        sprintBarCG = (useSprintBar) ? (sprintBarBG ? sprintBarBG.GetComponentInParent<CanvasGroup>() : null) : null;
-        if (useSprintBar && sprintBarBG && sprintBar)
-        {
-            sprintBarBG.gameObject.SetActive(true);
-            sprintBar.gameObject.SetActive(true);
-
-            float screenWidth = Screen.width;
-            float screenHeight = Screen.height;
-
-            sprintBarWidth = screenWidth * sprintBarWidthPercent;
-            sprintBarHeight = screenHeight * sprintBarHeightPercent;
-
-            sprintBarBG.rectTransform.sizeDelta = new Vector2(sprintBarWidth, sprintBarHeight);
-            sprintBar.rectTransform.sizeDelta = new Vector2(sprintBarWidth - 2f, sprintBarHeight - 2f);
-
-            if (hideBarWhenFull && sprintBarCG) sprintBarCG.alpha = 0f;
-        }
-        else
-        {
-            if (sprintBarBG) sprintBarBG.gameObject.SetActive(false);
-            if (sprintBar) sprintBar.gameObject.SetActive(false);
-        }
-    }
-
-    private void Update()
-    {
-        UpdateSensitivity();
-        //HandleCamera();
-        HandleZoomAndScope();
-        HandleSprintUI();
-        HandleJump();
-        HandleCrouch();
-        CheckGround();
-        HandleHeadBob();
-        ApplyWeaponSway(); // 🔹 Optimize edildi
-        HandleBreath();
-        TrackFallForDamage();
-
-        HandleRecoil();
-
-    }
-    private void LateUpdate()
-    {
-        HandleCamera();
-    }
-
-    private void FixedUpdate()
-    {
-        HandleMovement();
-    }
-
-    #region Handlers
-    private void UpdateSensitivity()
-    {
-        float baseSens = mouseSensitivity;
-        float sens = baseSens;
-
-        if (scaleSensitivityWithFOV && isZoomed)
-            sens *= zoomSensitivityMultiplier;
-
-        if (isHoldingBreath)
-            sens *= steadySensitivityMultiplier;
-
-        currentSensitivity = sens;
-    }
-    private void HandleRecoil()
-    {
-        // Hedef tepme açısını yavaşça sıfıra çek (Silah toparlansın)
-        targetRecoilRotation = Vector3.Lerp(targetRecoilRotation, Vector3.zero, returnSpeed * Time.deltaTime);
-
-        // Mevcut tepmeyi hedefe doğru yaylandır (Snappiness burada devreye girer)
-        currentRecoilRotation = Vector3.Slerp(currentRecoilRotation, targetRecoilRotation, snappiness * Time.fixedDeltaTime);
-
-        // Bu değerleri hem kamera hem silah için kullanacağız
-    }
-
-    // Ateş etme fonksiyonu (Şimdilik sol tık ile test etmek için)
-    public void RecoilFire()
-    {
-        // Her atışta hedef rotasyona rastgelelik ekle
-        targetRecoilRotation += new Vector3(
-            recoilX,
-            UnityEngine.Random.Range(-recoilY, recoilY),
-            UnityEngine.Random.Range(-recoilZ, recoilZ)
-        );
-    }
-    private void HandleCamera()
-    {
-        if (!cameraCanMove) return;
-
-        // 1. Mouse verisini al (Raw kullanıyoruz, takılma olmasın diye)
-        float mx = Input.GetAxisRaw("Mouse X");
-        float my = Input.GetAxisRaw("Mouse Y");
-
-        float rotationAmountX = mx * currentSensitivity;
-        float rotationAmountY = my * currentSensitivity;
-
-        // Açıları hesapla
-        yaw += rotationAmountX;
-        pitch -= rotationAmountY;
-        pitch = Mathf.Clamp(pitch, -maxLookAngle, maxLookAngle);
-
-        // --- KRİTİK DÜZELTME ---
-
-        // 1. SAĞA/SOLA DÖNÜŞ (YAW) -> GÖVDEYE UYGULA
-        // Karakterin tamamı döner, böylece W tuşu hep baktığın yere gider.
-        transform.localEulerAngles = new Vector3(0f, yaw, 0f);
-
-        // 2. YUKARI/AŞAĞI BAKIŞ (PITCH) -> CAMERA ROOT'A UYGULA
-        // Sadece boyun/kafa oynar.
-        if (cameraRoot != null)
-        {
-            cameraRoot.localEulerAngles = new Vector3(pitch, 0f, 0f);
-        }
-    }
-
-    private void HandleZoomAndScope()
-    {
-        if (!enableZoom) return;
-
-        if (Input.GetKeyDown(zoomKey) && !holdToZoom && !isSprinting) isZoomed = !isZoomed;
-
-        if (holdToZoom && !isSprinting)
-        {
-            if (Input.GetKeyDown(zoomKey)) isZoomed = true;
-            else if (Input.GetKeyUp(zoomKey)) isZoomed = false;
-        }
-
-        float targetFov = (isZoomed) ? zoomFOV : fov;
-        if (!isSprinting) playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, targetFov, zoomStepTime * Time.deltaTime);
-
-        if (scopeOverlay)
-        {
-            float targetAlpha = isZoomed ? 1f : 0f;
-            scopeOverlay.alpha = Mathf.MoveTowards(scopeOverlay.alpha, targetAlpha, scopeFadeSpeed * Time.deltaTime);
-            scopeOverlay.blocksRaycasts = isZoomed;
-            scopeOverlay.interactable = isZoomed;
-        }
-    }
-
-    private void HandleSprintUI()
-    {
-        if (!enableSprint || unlimitedSprint || !useSprintBar || !sprintBar) return;
-
-        float sprintRemainingPercent = sprintRemaining / sprintDuration;
-        sprintBar.transform.localScale = new Vector3(sprintRemainingPercent, 1f, 1f);
-    }
-
-    private void HandleJump()
-    {
-        if (!enableJump) return;
-        if (Input.GetKeyDown(jumpKey) && isGrounded) Jump();
-    }
-
-    private void HandleCrouch()
-    {
-        if (!enableCrouch) return;
-
-        if (Input.GetKeyDown(crouchKey) && !holdToCrouch)
-        {
-            ToggleCrouch();
-        }
-
-        if (holdToCrouch)
-        {
-            if (Input.GetKeyDown(crouchKey))
-            {
-                isCrouched = false;
-                ToggleCrouch();
-            }
-            else if (Input.GetKeyUp(crouchKey))
-            {
-                isCrouched = true;
-                ToggleCrouch();
-            }
-        }
-    }
-    private void HandleMovement()
-    {
-        if (!playerCanMove) return;
-
-        float h = Input.GetAxisRaw("Horizontal"); // ✅ GetAxisRaw kullan (smoothing yok)
-        float v = Input.GetAxisRaw("Vertical");   // ✅ GetAxisRaw kullan
-
-        // ✅ Karakterin döndüğü yönü kullan (kamera değil)
-        Vector3 bodyForward = transform.forward;
-        Vector3 bodyRight = transform.right;
-
-        bodyForward.y = 0f;
-        bodyRight.y = 0f;
-        bodyForward.Normalize();
-        bodyRight.Normalize();
-
-        Vector3 moveDir = (bodyForward * v) + (bodyRight * h);
-
-        isWalking = (Mathf.Abs(h) > 0.01f || Mathf.Abs(v) > 0.01f) && isGrounded;
-
-        bool wantSprint = enableSprint && Input.GetKey(sprintKey) && !isZoomed;
-        bool canSprint = wantSprint && (unlimitedSprint || (sprintRemaining > 0f && !isSprintCooldown));
-
-        float currentSpeed = canSprint ? sprintSpeed : walkSpeed;
-
-        // ✅ Hedef hız hesapla
-        Vector3 targetVelocity = moveDir * currentSpeed;
-
-        // ✅ Mevcut hız farkını hesapla
-        Vector3 velocity = rb.linearVelocity;
-        Vector3 velocityChange = (targetVelocity - velocity);
-
-        // ✅ ARTIRILMIŞ maxVelocityChange ile clamp
-        float maxChange = maxVelocityChange * 2f; // Daha agresif hızlanma
-        velocityChange.x = Mathf.Clamp(velocityChange.x, -maxChange, maxChange);
-        velocityChange.z = Mathf.Clamp(velocityChange.z, -maxChange, maxChange);
-        velocityChange.y = 0f;
-
-        // ✅ DEBUG - Konsola yazdır (sorunlu anı yakala)
-        if (Input.GetKeyDown(KeyCode.W))
-        {
-            Debug.Log($"[W BASILDI] MoveDir: {moveDir}, TargetVel: {targetVelocity}, VelChange: {velocityChange}");
-            Debug.Log($"[W BASILDI] Body Forward: {bodyForward}, Camera Forward: {playerCamera.transform.forward}");
-        }
-
-        // Sprint mantığı (aynı kalıyor)
-        if (canSprint)
-        {
-            if (Mathf.Abs(velocityChange.x) > 0.001f || Mathf.Abs(velocityChange.z) > 0.001f)
-            {
-                isSprinting = true;
-                if (isCrouched) ToggleCrouch();
-                if (hideBarWhenFull && !unlimitedSprint && sprintBarCG)
-                    sprintBarCG.alpha = Mathf.Min(1f, sprintBarCG.alpha + 5f * Time.deltaTime);
-            }
-
-            if (!unlimitedSprint)
-            {
-                sprintRemaining -= Time.deltaTime;
-                if (sprintRemaining <= 0f)
-                {
-                    isSprinting = false;
-                    isSprintCooldown = true;
-                }
-            }
-
-            playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, sprintFOV,
-                sprintFOVStepTime * Time.deltaTime * sprintFOVSmoothing);
-        }
-        else
-        {
-            isSprinting = false;
-
-            if (hideBarWhenFull && useSprintBar && sprintRemaining == sprintDuration && sprintBarCG)
-                sprintBarCG.alpha = Mathf.Max(0f, sprintBarCG.alpha - 3f * Time.deltaTime);
-
-            if (enableSprint && !unlimitedSprint)
-            {
-                sprintRemaining = Mathf.Clamp(sprintRemaining + Time.deltaTime, 0f, sprintDuration);
-
-                if (isSprintCooldown)
-                {
-                    sprintCooldown -= Time.deltaTime;
-                    if (sprintCooldown <= 0f)
-                    {
-                        isSprintCooldown = false;
-                        sprintCooldown = sprintCooldownReset;
-                    }
-                }
-                else
-                {
-                    sprintCooldown = sprintCooldownReset;
-                }
-            }
-        }
-
-        // ✅ Kuvvet uygula
-        rb.AddForce(velocityChange, ForceMode.VelocityChange);
-    }
-
-    /*
-
-    private void HandleMovement()
-    {
-        if (!playerCanMove) return;
-
-        float h = Input.GetAxis("Horizontal");
-        float v = Input.GetAxis("Vertical");
-
-        // --- ESKİ YÖNTEMLERİ UNUT (TransformDirection, transform.forward vs.) ---
-
-        // YENİ YÖNTEM: Hareketi direkt "Kameranın Baktığı Yöne" göre hesapla.
-        // Böylece Mavi ok nereye bakarsa baksın, W tuşu hep ekranın ortasına götürür.
-
-        /*ESKİ HALİ
-         * 
-        Transform camTransform = playerCamera.transform;
-
-        // Kameranın önünü ve sağını al
-        Vector3 camForward = camTransform.forward;
-        Vector3 camRight = camTransform.right;
-
-        // Yükseklik (Y) etkisini sıfırla (Yoksa havaya/yere yürümeye çalışır)
-        camForward.y = 0f;
-        camRight.y = 0f;
-
-        // Vektörleri normalize et (Uzunluklarını 1 yap)
-        camForward.Normalize();
-        camRight.Normalize();
-
-        // Yönü hesapla
-        Vector3 moveDir = (camForward * v) + (camRight * h);
-
-        */
-/*
-
-    Vector3 bodyForward = transform.forward; // Karakterin gövdesinin baktığı yön
-    Vector3 bodyRight = transform.right;
-
-    bodyForward.y = 0f;
-    bodyRight.y = 0f;
-    bodyForward.Normalize();
-    bodyRight.Normalize();
-
-    Vector3 moveDir = (bodyForward * v) + (bodyRight * h);
-
-    // Yürüyor mu kontrolü (Animasyon vs için lazım olabilir)
-    isWalking = (Mathf.Abs(h) > 0.001f || Mathf.Abs(v) > 0.001f) && isGrounded;
-
-    bool wantSprint = enableSprint && Input.GetKey(sprintKey) && !isZoomed;
-    bool canSprint = wantSprint && (unlimitedSprint || (sprintRemaining > 0f && !isSprintCooldown));
-
-    // Hangi hızı kullanacağız?
-    float currentSpeed = canSprint ? sprintSpeed : walkSpeed;
-
-    // Hedef Hız Vektörü (Yön * Hız)
-    Vector3 targetVelocity = moveDir * currentSpeed;
-
-    // --- FİZİK HESAPLAMALARI (Aynı mantık, sadece targetVelocity kaynağı değişti) ---
-    Vector3 velocity = rb.linearVelocity;
-    Vector3 velocityChange = (targetVelocity - velocity);
-    velocityChange.x = Mathf.Clamp(velocityChange.x, -maxVelocityChange, maxVelocityChange);
-    velocityChange.z = Mathf.Clamp(velocityChange.z, -maxVelocityChange, maxVelocityChange);
-    velocityChange.y = 0f;
-
-    // Sprint Mantığı (UI ve Değişkenler)
-    if (canSprint)
-    {
-        if (Mathf.Abs(velocityChange.x) > 0.001f || Mathf.Abs(velocityChange.z) > 0.001f)
-        {
-            isSprinting = true;
-            if (isCrouched) ToggleCrouch();
-            if (hideBarWhenFull && !unlimitedSprint && sprintBarCG)
-                sprintBarCG.alpha = Mathf.Min(1f, sprintBarCG.alpha + 5f * Time.deltaTime);
-        }
-
-        // Sprint Süresi Azaltma
-        if (!unlimitedSprint)
-        {
-            sprintRemaining -= Time.deltaTime;
-            if (sprintRemaining <= 0f)
-            {
-                isSprinting = false;
-                isSprintCooldown = true;
-            }
-        }
-
-        // FOV Efekti
-        playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, sprintFOV, sprintFOVStepTime * Time.deltaTime * sprintFOVSmoothing);
-    }
-    else
-    {
-        isSprinting = false;
-
-        // Sprint Bar Gizleme
-        if (hideBarWhenFull && useSprintBar && sprintRemaining == sprintDuration && sprintBarCG)
-            sprintBarCG.alpha = Mathf.Max(0f, sprintBarCG.alpha - 3f * Time.deltaTime);
-
-        // Sprint Yenilenmesi
-        if (enableSprint && !unlimitedSprint)
-        {
-            sprintRemaining = Mathf.Clamp(sprintRemaining + Time.deltaTime, 0f, sprintDuration);
-            if (isSprintCooldown)
-            {
-                sprintCooldown -= Time.deltaTime;
-                if (sprintCooldown <= 0f)
-                {
-                    isSprintCooldown = false;
-                    sprintCooldown = sprintCooldownReset;
-                }
-            }
-            else
-            {
-                sprintCooldown = sprintCooldownReset;
-            }
-        }
-    }
-
-    // Son vuruş: Gücü uygula
-    rb.AddForce(velocityChange, ForceMode.VelocityChange);
-}
-
-*/
-/*
-private void HandleMovement()
-{
-    if (!playerCanMove) return;
-
-    Vector3 input = new Vector3(Input.GetAxis("Horizontal"), 0f, Input.GetAxis("Vertical"));
-    isWalking = (Mathf.Abs(input.x) > 0.001f || Mathf.Abs(input.z) > 0.001f) && isGrounded;
-
-    bool wantSprint = enableSprint && Input.GetKey(sprintKey) && !isZoomed;
-    bool canSprint = wantSprint && (unlimitedSprint || (sprintRemaining > 0f && !isSprintCooldown));
-
-    if (canSprint)
-    {
-        Vector3 targetVelocity = transform.TransformDirection(input) * sprintSpeed;
-        Vector3 velocity = rb.linearVelocity;
-        Vector3 velocityChange = (targetVelocity - velocity);
-        velocityChange.x = Mathf.Clamp(velocityChange.x, -maxVelocityChange, maxVelocityChange);
-        velocityChange.z = Mathf.Clamp(velocityChange.z, -maxVelocityChange, maxVelocityChange);
-        velocityChange.y = 0f;
-
-        if (Mathf.Abs(velocityChange.x) > 0.001f || Mathf.Abs(velocityChange.z) > 0.001f)
-        {
-            isSprinting = true;
-
-            if (isCrouched) ToggleCrouch();
-
-            if (hideBarWhenFull && !unlimitedSprint && sprintBarCG)
-                sprintBarCG.alpha = Mathf.Min(1f, sprintBarCG.alpha + 5f * Time.deltaTime);
-        }
-
-        rb.AddForce(velocityChange, ForceMode.VelocityChange);
-
-        if (!unlimitedSprint)
-        {
-            sprintRemaining -= Time.deltaTime;
-            if (sprintRemaining <= 0f)
-            {
-                isSprinting = false;
-                isSprintCooldown = true;
-            }
-        }
-
-        // ✅ FOV geçişini daha smooth yap
-        playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, sprintFOV, sprintFOVStepTime * Time.deltaTime * sprintFOVSmoothing);
-    }
-    else
-    {
-        isSprinting = false;
-
-        if (hideBarWhenFull && useSprintBar && sprintRemaining == sprintDuration && sprintBarCG)
-            sprintBarCG.alpha = Mathf.Max(0f, sprintBarCG.alpha - 3f * Time.deltaTime);
-
-        Vector3 targetVelocity = transform.TransformDirection(input) * walkSpeed;
-
-        Vector3 velocity = rb.linearVelocity;
-        Vector3 velocityChange = (targetVelocity - velocity);
-        velocityChange.x = Mathf.Clamp(velocityChange.x, -maxVelocityChange, maxVelocityChange);
-        velocityChange.z = Mathf.Clamp(velocityChange.z, -maxVelocityChange, maxVelocityChange);
-        velocityChange.y = 0f;
-
-        rb.AddForce(velocityChange, ForceMode.VelocityChange);
-
-        if (enableSprint && !unlimitedSprint)
-        {
-            sprintRemaining = Mathf.Clamp(sprintRemaining + Time.deltaTime, 0f, sprintDuration);
-
-            if (isSprintCooldown)
-            {
-                sprintCooldown -= Time.deltaTime;
-                if (sprintCooldown <= 0f)
-                {
-                    isSprintCooldown = false;
-                    sprintCooldown = sprintCooldownReset;
-                }
-            }
-            else
-            {
-                sprintCooldown = sprintCooldownReset;
-            }
-        }
-    }
-}
-*/
-/*
-private void HandleHeadBob()
-{
-    if (!enableHeadBob || !joint) return;
-
-    float bobScale = 1f;
-    if (isZoomed) bobScale *= 0.75f;
-    if (isHoldingBreath) bobScale *= 0.35f;
-
-    if (isWalking)
-    {
-        float speed = bobSpeed * bobScale;
-
-        // ✅ Sprint'te head bob'u AZALT, artırma!
-        if (isSprinting)
-        {
-            speed *= 0.7f; // Sprint'te bob'u %70'e düşür
-            bobScale *= sprintBobReduction; // Inspector'dan ayarlanabilir
-        }
-        else if (isCrouched)
-        {
-            speed *= speedReduction;
-        }
-
-        bobTimer += Time.deltaTime * speed;
-
-        // ✅ Daha smooth bob için sine wave'i yumuşat
-        float smoothBobX = Mathf.Sin(bobTimer) * bobAmount.x * bobScale;
-        float smoothBobY = Mathf.Abs(Mathf.Sin(bobTimer * 2f)) * bobAmount.y * bobScale; // Y için daha smooth
-        float smoothBobZ = Mathf.Sin(bobTimer * 0.5f) * bobAmount.z * bobScale; // Z için yavaş hareket
-
-        joint.localPosition = new Vector3(
-            jointOriginalPos.x + smoothBobX,
-            jointOriginalPos.y + smoothBobY,
-            jointOriginalPos.z + smoothBobZ
-        );
-    }
-    else
-    {
-        bobTimer = 0f;
-        // ✅ Daha hızlı durma geçişi
-        float returnSpeed = bobSpeed * 2f;
-        joint.localPosition = new Vector3(
-            Mathf.Lerp(joint.localPosition.x, jointOriginalPos.x, Time.deltaTime * returnSpeed),
-            Mathf.Lerp(joint.localPosition.y, jointOriginalPos.y, Time.deltaTime * returnSpeed),
-            Mathf.Lerp(joint.localPosition.z, jointOriginalPos.z, Time.deltaTime * returnSpeed)
-        );
-    }
-}
-
-// 🔹 OPTIMIZE EDİLEN WEAPON SWAY FUNCTION
-private void ApplyWeaponSway()
-{
-    // Weapon yoksa hiçbir şey yapma
-    if (!weapon) return;
-
-    // 🔹 Sway multiplier hesapla (durum bazlı)
-    float swayMultiplier = 1f;
-
-    if (isZoomed)
-        swayMultiplier *= zoomSwayReduction;
-
-    if (isHoldingBreath)
-        swayMultiplier *= breathSwayReduction;
-
-    if (isSprinting)
-        swayMultiplier *= sprintSwayMultiplier;
-
-    // 🔹 Mouse delta ile target rotation hesapla
-    float targetX = Mathf.Clamp(-smoothedMouseDelta.y * swayAmount * swayMultiplier, -maxSwayAngle, maxSwayAngle);
-    float targetY = Mathf.Clamp(smoothedMouseDelta.x * swayAmount * swayMultiplier, -maxSwayAngle, maxSwayAngle);
-
-    Quaternion targetRotation = weaponOriginalRotation * Quaternion.Euler(targetX, targetY, 0f);
-
-    // 🔹 Smooth geçiş (optimize edilmiş smoothing speed)
-    float smoothSpeed = swaySmooth;
-    if (isZoomed || isHoldingBreath) smoothSpeed += 3f; // Zoom'da daha hızlı smooth
-
-    Quaternion recoilRot = Quaternion.Euler(currentRecoilRotation.x, currentRecoilRotation.y, currentRecoilRotation.z);
-
-    // targetRotation ile recoilRot'u çarpıyoruz (Rotasyonları birleştirme)
-    Quaternion finalRotation = targetRotation * recoilRot; // targetRotation senin kodundaki değişken
-
-    // weapon.localRotation = ... satırını güncelle:
-    weapon.localRotation = Quaternion.Slerp(weapon.localRotation, finalRotation, Time.deltaTime * smoothSpeed);
-
-    //weapon.localRotation = Quaternion.Slerp(weapon.localRotation, targetRotation, Time.deltaTime * smoothSpeed);
-
-    // 🔹 Weapon Holder varsa onu da hafif hareket ettir
-    if (weaponHolder)
-    {
-        float holderSway = 0.3f * swayMultiplier;
-        Vector3 targetPos = new Vector3(
-            smoothedMouseDelta.x * holderSway * 0.01f,
-            -Mathf.Abs(smoothedMouseDelta.y) * holderSway * 0.005f,
-            0f
-        );
-
-        weaponHolder.localPosition = Vector3.Lerp(weaponHolder.localPosition, targetPos, Time.deltaTime * swaySmooth);
-    }
-}
-
-private void HandleBreath()
-{
-    if (!useBreathLimit) return;
-
-    if (isHoldingBreath)
-    {
-        breathRemaining -= Time.deltaTime;
-        breathRemaining = Mathf.Max(0f, breathRemaining);
-    }
-    else
-    {
-        breathRemaining += Time.deltaTime * (1f / Mathf.Max(0.01f, breathRecovery)) * breathDuration;
-        breathRemaining = Mathf.Min(breathRemaining, breathDuration);
-    }
-}
-
-private void TrackFallForDamage()
-{
-    if (!enableFallDamage) return;
-
-    if (!isGrounded)
-    {
-        minYVelDuringFall = Mathf.Min(minYVelDuringFall, rb.linearVelocity.y);
-    }
-
-    if (isGrounded && !wasGroundedLastFrame)
-    {
-        if (minYVelDuringFall < safeFallSpeed)
-        {
-            float t = Mathf.InverseLerp(safeFallSpeed, lethalFallSpeed, minYVelDuringFall);
-            float dmg = Mathf.Lerp(0f, maxFallDamage, t);
-            onFallDamage?.Invoke(dmg);
-        }
-        minYVelDuringFall = 0f;
-    }
-
-    wasGroundedLastFrame = isGrounded;
-}
-#endregion
-
-#region Utility
-private void CheckGround()
-{
-    Vector3 origin = transform.position;
-    float radius = groundCheckRadius;
-    float dist = groundCheckDistance;
-
-    // ✅ Capsule collider varsa onun center'ını kullan
-    CapsuleCollider capsule = GetComponent<CapsuleCollider>();
-    if (capsule != null)
-    {
-        origin = transform.position + Vector3.up * (capsule.center.y - capsule.height * 0.5f + 0.1f);
-    }
-
-    bool wasGrounded = isGrounded;
-
-    // ✅ Hem SphereCast hem de Raycast kullan (daha güvenilir)
-    bool sphereHit = Physics.SphereCast(origin, radius, Vector3.down, out RaycastHit sphereHitInfo, dist, groundLayer);
-    bool rayHit = Physics.Raycast(origin, Vector3.down, out RaycastHit rayHitInfo, dist + radius, groundLayer);
-
-    isGrounded = sphereHit || rayHit;
-
-    // ✅ Debug görselleştirme
-    if (showGroundCheckDebug)
-    {
-        Color debugColor = isGrounded ? Color.green : Color.red;
-        Debug.DrawRay(origin, Vector3.down * (dist + radius), debugColor, 0.1f);
-
-        // Console'a bilgi yazdır (sadece durum değişirse)
-        if (wasGrounded != isGrounded)
-        {
-            Debug.Log($"[GroundCheck] Grounded: {isGrounded}, Y Velocity: {rb.linearVelocity.y:F2}");
-        }
-    }
-}
-
-private void Jump()
-{
-    if (!isGrounded) return;
-
-    Vector3 vel = rb.linearVelocity;
-    vel.y = 0f;
-    rb.linearVelocity = vel;
-
-    // Applying jump force 
-    rb.AddForce(Vector3.up * jumpPower, ForceMode.Impulse);
-
-    Debug.Log($"[Jump] Y Velocity sonrası: {rb.linearVelocity.y}");
-
-    // Arbitrarily disabling the Ground check (to prevent multijump)
-    isGrounded = false;
-
-    if (isCrouched && !holdToCrouch) ToggleCrouch();
-}
-
-private void ToggleCrouch()
-{
-    if (isCrouched)
-    {
-        transform.localScale = new Vector3(originalScale.x, originalScale.y, originalScale.z);
-        walkSpeed /= Mathf.Max(0.0001f, speedReduction);
-        isCrouched = false;
-    }
-    else
-    {
-        transform.localScale = new Vector3(originalScale.x, crouchHeight, originalScale.z);
-        walkSpeed *= speedReduction;
-        isCrouched = true;
-    }
-}
-#endregion
-}
-*/
-
-using UnityEngine;
-using UnityEngine.UI;
-using System;
-
-[RequireComponent(typeof(Rigidbody))]
-public class FixedControllerPro : MonoBehaviour
-{
-    private Rigidbody rb;
-
-    #region Recoil System
-    [Header("Recoil System")]
-    public float recoilX = 0.2f;
-    public float recoilY = 0.05f;
-    public float recoilZ = 0.1f;
-    public float snappiness = 15f;
-    public float returnSpeed = 5f;
-
-    private Vector3 currentRecoilRotation;
-    private Vector3 targetRecoilRotation;
-    #endregion
-
-    #region Camera
-    [Header("Camera")]
-    public Camera playerCamera;
-    public Transform cameraRoot; // Mutlaka atanmalı!
-    [Range(10f, 179f)] public float fov = 60f;
-    public bool invertCamera = false;
-    public bool cameraCanMove = true;
-    [Range(.1f, 10f)] public float mouseSensitivity = 2f;
-    [Range(40f, 90f)] public float maxLookAngle = 50f;
     [Header("Camera Smoothing")]
+    [Tooltip("Kapalı (önerilen): ham mouse girdisi, sıfır gecikme. Açık: mouseSmoothness hızında yumuşatılır.")]
+    public bool smoothMouse = false;
     public float mouseSmoothness = 20f;
+    [Tooltip("Gövde ölçeği (1,1,1) değilse kamera gövdeden ayrılıp kodla takip ettirilir. " +
+             "Yukarı/aşağı bakarken silah modelinin yamulmasını (shear) engeller.")]
+    public bool detachCameraFromScaledBody = true;
+
+    [Header("Camera Feel")]
+    [Tooltip("Sağa/sola yürürken kameranın yatma açısı (derece).")]
+    public float strafeTilt = 1.2f;
+    public float tiltSmooth = 8f;
+    [Tooltip("Basamak çıkınca kameranın yeni yüksekliğe yumuşak geçiş süresi.")]
+    public float stepSmoothTime = 0.1f;
+    [Tooltip("Yere inince düşüş hızına göre kameranın çökme miktarı.")]
+    public float landingDipPerSpeed = 0.03f;
+    public float maxLandingDip = 0.3f;
+    public float landingSpringStiffness = 120f;
+    public float landingSpringDamping = 16f;
 
     [Header("Cursor & Crosshair")]
     public bool lockCursor = true;
@@ -965,35 +70,33 @@ public class FixedControllerPro : MonoBehaviour
     public Image crosshairImage;
     public Color crosshairColor = Color.white;
 
-    private float yaw;
-    private float pitch;
-    private Vector2 currentMouseDelta; // Smooth mouse için
-
-    [Header("Zoom")]
-    public bool enableZoom = true;
-    public bool holdToZoom = false;
-    public KeyCode zoomKey = KeyCode.Mouse1;
+    [Header("Aim / FOV")]
+    [Tooltip("Silah kendi zoom FOV'unu vermezse kullanılır.")]
     [Range(.1f, 179f)] public float zoomFOV = 30f;
-    [Range(.1f, 20f)] public float zoomStepTime = 5f;
-    private bool isZoomed = false;
-
-    [Header("Scope Overlay (UI)")]
-    public CanvasGroup scopeOverlay;
-    public float scopeFadeSpeed = 10f;
-
-    [Header("Sensitivity Scaling")]
+    [Tooltip("Koşu vb. FOV geçiş hızı.")]
+    [Range(.1f, 30f)] public float zoomStepTime = 10f;
+    [Tooltip("Dürbüne girip çıkarken FOV geçiş hızı.")]
+    [Range(1f, 60f)] public float scopeFovSpeed = 22f;
     public bool scaleSensitivityWithFOV = true;
     [Range(.05f, 1f)] public float zoomSensitivityMultiplier = 0.5f;
-    private float currentSensitivity;
+
+    [Header("Scope Sway (dürbünde nefes salınımı)")]
+    [Tooltip("Dürbündeyken nişangahın doğal salınımı (derece). Nefes tutunca azalır.")]
+    public float scopeSwayAmount = 0.3f;
+    public float scopeSwaySpeed = 0.55f;
     #endregion
 
-    #region Movement
+    #region Inspector: Movement
     [Header("Movement")]
     public bool playerCanMove = true;
     public float walkSpeed = 5f;
-    public float maxVelocityChange = 10f;
-
-    private bool isWalking = false;
+    [Tooltip("Yerde hızlanma (m/s²). Yüksek = daha keskin.")]
+    public float groundAcceleration = 55f;
+    [Tooltip("Yerde durma/yavaşlama (m/s²).")]
+    public float groundDeceleration = 70f;
+    [Tooltip("Havada yön değiştirme kontrolü (m/s²).")]
+    public float airAcceleration = 12f;
+    [Range(0.1f, 1f)] public float aimSpeedMultiplier = 0.6f;
 
     [Header("Sprint")]
     public bool enableSprint = true;
@@ -1003,131 +106,206 @@ public class FixedControllerPro : MonoBehaviour
     public float sprintDuration = 5f;
     public float sprintCooldown = .5f;
     public float sprintFOV = 80f;
-    public float sprintFOVStepTime = 10f;
 
     [Header("Sprint Bar (UI)")]
     public bool useSprintBar = true;
     public bool hideBarWhenFull = true;
     public Image sprintBarBG;
     public Image sprintBar;
-    [Range(.1f, .5f)] public float sprintBarWidthPercent = .3f;
-    [Range(.001f, .025f)] public float sprintBarHeightPercent = .015f;
-
-    private CanvasGroup sprintBarCG;
-    private bool isSprinting = false;
-    private float sprintRemaining;
-    private bool isSprintCooldown = false;
-    private float sprintCooldownReset;
 
     [Header("Jump")]
     public bool enableJump = true;
     public KeyCode jumpKey = KeyCode.Space;
+    [Tooltip("Zıplama anındaki dikey hız (m/s).")]
     public float jumpPower = 5f;
-    private bool isGrounded = false;
+    [Tooltip("Kenardan düştükten sonra hâlâ zıplayabilme süresi.")]
+    public float coyoteTime = 0.12f;
+    [Tooltip("Yere inmeden hemen önce basılan zıplamayı hatırlama süresi.")]
+    public float jumpBufferTime = 0.12f;
+    [Tooltip("Düşerken yerçekimi çarpanı. >1 daha tok, daha az 'ay yüzeyi' hissi.")]
+    public float fallGravityMultiplier = 1.6f;
 
     [Header("Crouch")]
     public bool enableCrouch = true;
     public bool holdToCrouch = true;
     public KeyCode crouchKey = KeyCode.LeftControl;
-    [Range(.1f, 1f)] public float crouchHeight = .75f;
+    [Range(.1f, 1f)] public float crouchHeightMultiplier = .5f;
     [Range(.1f, 1f)] public float speedReduction = .5f;
-    private bool isCrouched = false;
-    private Vector3 originalScale;
+    public float crouchTransitionSpeed = 10f;
 
-    [Header("Ground Check - FIXED")]
+    [Header("Ground / Slopes / Stairs")]
     public LayerMask groundLayer = ~0;
-    [Range(0.1f, 2f)] public float groundCheckDistance = 1.1f;
-    [Range(0.1f, 1f)] public float groundCheckRadius = 0.4f;
-    public bool showGroundCheckDebug = true;
+    [Tooltip("Yürünebilir en dik eğim.")]
+    [Range(0f, 89f)] public float maxSlopeAngle = 50f;
+    [Tooltip("Rampadan/basamaktan inerken zemine yapışma mesafesi (havalanmayı engeller).")]
+    public float groundSnapDistance = 0.4f;
+    [Tooltip("Otomatik çıkılabilecek en yüksek basamak (metre). <0 ise kapsül boyunun %30'u.")]
+    public float maxStepHeight = -1f;
+    public bool showGroundCheckDebug = false;
     #endregion
 
-    #region Head Bob (Sadece Kamera İçin)
+    #region Inspector: Head Bob
     [Header("Head Bob")]
     public bool enableHeadBob = true;
-    public Transform joint;
     public float bobSpeed = 10f;
-    public Vector3 bobAmount = new Vector3(.15f, .05f, 0f);
+    public Vector3 bobAmount = new Vector3(.08f, .05f, 0f);
     [Range(0.1f, 1f)] public float sprintBobReduction = 0.6f;
-    [Range(0.1f, 1f)] public float sprintFOVSmoothing = 0.5f;
-
-    private Vector3 jointOriginalPos;
-    private float bobTimer = 0f;
+    [Tooltip("Head bob'a eşlik eden hafif kamera yatışı (derece).")]
+    public float bobRoll = 0.25f;
     #endregion
 
-    #region Weapon Sway
-    [Header("Weapon Sway")]
+    #region Inspector: Weapon Motion
+    [Header("Weapon Sway / Bob")]
+    [Tooltip("Boşsa otomatik bulunur.")]
     public Transform weaponHolder;
+    [Tooltip("Sway/bob uygulanacak transform. Boşsa otomatik bulunur (silah scriptinin parent'ı).")]
     public Transform weapon;
     public float swayAmount = 1.25f;
     public float swaySmooth = 10f;
     public float maxSwayAngle = 7f;
+    [Tooltip("Mouse hareketiyle silahın konum olarak gecikmesi.")]
+    public float swayPositionAmount = 0.004f;
     public float zoomSwayReduction = 0.6f;
     public float breathSwayReduction = 0.25f;
     public float sprintSwayMultiplier = 1.5f;
-
-    private Vector2 smoothedMouseDelta;
-    private Quaternion weaponOriginalRotation;
+    public Vector3 weaponBobAmount = new Vector3(0.01f, 0.008f, 0f);
+    [Tooltip("Koşarken silahın pozu (lokal derece).")]
+    public Vector3 sprintPoseRotation = new Vector3(10f, -16f, 8f);
+    public Vector3 sprintPosePosition = new Vector3(0.03f, -0.03f, 0f);
+    public float weaponPoseSmooth = 9f;
     #endregion
 
-    /*
-    #region Steady Aim (Breath)
-    [Header("Steady Aim")]
+    #region Inspector: Steady Aim
+    [Header("Steady Aim (nefes tutma)")]
     public KeyCode steadyAimKey = KeyCode.LeftShift;
     public bool useBreathLimit = true;
     public float steadySensitivityMultiplier = 0.35f;
     public float steadySwayMultiplier = 0.25f;
-    public float breathDuration = 4f;
-    public float breathRecovery = 1.5f;
-    private float breathRemaining;
-    private bool isHoldingBreath => isZoomed && Input.GetKey(steadyAimKey) && (!useBreathLimit || breathRemaining > 0f);
-    #endregion
-    */
-
-    #region Steady Aim (Breath)
-    [Header("Steady Aim")]
-    public KeyCode steadyAimKey; 
-    public bool useBreathLimit = true;
-    public float steadySensitivityMultiplier = 0.35f;
-    public float steadySwayMultiplier = 0.25f; // Sallantıyı ne kadar azaltsın?
-    public float breathDuration = 5f; // Kaç saniye tutabilirsin?
-    public float breathRecovery = 1f; // Ne kadar sürede dolsun?
+    public float breathDuration = 5f;
+    public float breathRecovery = 1f;
 
     [Header("Breath UI")]
-    public Image breathBar;       // ✅ Unity'den atayacağın bar resmi
-    public CanvasGroup breathBarCG; // ✅ Görünürlüğü açıp kapatmak için
-
-    private float breathRemaining;
-    private bool outOfBreath = false; // nefes tamamen tükendi mi
-
-    // Nefes tutuyor mu? (Zoom açık + F basılı + Nefes var)
-    //private bool isHoldingBreath => isZoomed && Input.GetKey(steadyAimKey) && (!useBreathLimit || breathRemaining > 0f);
-    // ✅ Nefes gerçekten tutuluyorsa true döner
-    //private bool isHoldingBreath => isZoomed && Input.GetKey(steadyAimKey) && breathRemaining > 0.01f;
-
-    private bool isHoldingBreath = false;
+    public Image breathBar;
+    public CanvasGroup breathBarCG;
     #endregion
-    #region Fall Damage
+
+    #region Inspector: Fall Damage
     [Header("Fall Damage")]
     public bool enableFallDamage = true;
     public float safeFallSpeed = -10f;
     public float lethalFallSpeed = -20f;
     public float maxFallDamage = 100f;
     public Action<float> onFallDamage;
-    private float minYVelDuringFall = 0f;
-    private bool wasGroundedLastFrame = true;
     #endregion
 
-    private void Awake()
+    /// <summary>Her adımda tetiklenir (ayak sesi eklemek için).</summary>
+    public event Action OnFootstep;
+    /// <summary>Yere inince tetiklenir, parametre: iniş hızı (pozitif m/s).</summary>
+    public event Action<float> OnLanded;
+
+    // ---------- Public state ----------
+    public bool IsGrounded => isGrounded;
+    public bool IsSprinting => isSprinting;
+    public bool IsCrouched => isCrouched;
+    public bool IsAiming => isAiming;
+    public bool IsScoped => isScoped;
+    public bool IsHoldingBreath => isHoldingBreath;
+    public bool IsOutOfBreath => outOfBreath;
+    public Vector3 Velocity => rb ? rb.linearVelocity : Vector3.zero;
+    public float Yaw => yaw;
+    public float Pitch => pitch;
+    /// <summary>Oyuncuya ait tüm collider'lar (mermi bunları yok sayar).</summary>
+    public Collider[] OwnColliders => ownColliders;
+
+    // ---------- Input ----------
+    float inputH, inputV;
+    bool wantSprint;
+    float jumpBufferedUntil = -1f;
+
+    // ---------- Look ----------
+    float yaw, pitch;
+    Vector2 smoothedLook;
+    Vector2 rawMouseDelta;
+    float currentSensitivity;
+    float currentTilt;
+
+    // ---------- Aim (silahtan gelir) ----------
+    bool isAiming, isScoped;
+    float aimFov = -1f;
+    float aimSensMultiplier = -1f;
+    float fovKick;
+
+    // ---------- Ground ----------
+    bool isGrounded, wasGrounded;
+    Vector3 groundNormal = Vector3.up;
+    float groundDistance;
+    float lastGroundedTime = -10f;
+    float snapLockedUntil = -1f;
+    const float GroundSkin = 0.05f;
+    readonly RaycastHit[] castBuffer = new RaycastHit[12];
+    readonly Collider[] overlapBuffer = new Collider[12];
+
+    // ---------- Sprint / Crouch / Breath ----------
+    bool isSprinting, isSprintCooldown;
+    float sprintRemaining, sprintCooldownTimer;
+    CanvasGroup sprintBarCG;
+    bool isCrouched;
+    float originalCapsuleHeight;
+    Vector3 originalCapsuleCenter;
+    float crouchEyeOffset, crouchEyeOffsetTarget;
+    float breathRemaining;
+    bool outOfBreath, isHoldingBreath;
+
+    // ---------- Camera position ----------
+    bool cameraDetached;
+    Vector3 eyeOffsetYawSpace;
+    float stepCameraOffset, stepCameraVelocity;
+    float pendingStepHeight, pendingStepTime;
+    float landingOffset, landingVelocity;
+    float pendingLandingSpeed;
+    float bobTimer, bobBlend;
+    int lastFootstepSign;
+
+    // ---------- Weapon ----------
+    Vector3 weaponOriginalPos;
+    Quaternion weaponOriginalRot = Quaternion.identity;
+    Vector2 weaponSwayRot;
+    Vector3 weaponSwayPos;
+    Vector3 weaponPoseRot, weaponPosePos;
+    Vector3 currentRecoilRotation, targetRecoilRotation;
+    float kickback, kickbackTarget;
+
+    // ---------- Fall ----------
+    float minYVelDuringFall;
+    CameraRecoil cameraEffects;
+
+    Collider[] ownColliders = Array.Empty<Collider>();
+
+    // =====================================================================
+    #region Unity lifecycle
+    void Awake()
     {
         rb = GetComponent<Rigidbody>();
+        capCollider = GetComponent<CapsuleCollider>();
+
         rb.constraints = RigidbodyConstraints.FreezeRotation;
         rb.linearDamping = 0f;
         rb.angularDamping = 0.05f;
-        rb.sleepThreshold = 0f; // Asla uyuma (Gecikmeyi önler)
+        rb.sleepThreshold = 0f;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        EnsureFrictionlessMaterial();
 
         if (!playerCamera) playerCamera = GetComponentInChildren<Camera>();
+        if (!cameraRoot && playerCamera)
+            cameraRoot = playerCamera.transform.parent ? playerCamera.transform.parent : playerCamera.transform;
 
-        if (weapon) weaponOriginalRotation = weapon.localRotation;
+        AutoFindWeapon();
+        if (weapon)
+        {
+            weaponOriginalPos = weapon.localPosition;
+            weaponOriginalRot = weapon.localRotation;
+        }
 
         if (crosshair && crosshairImage)
         {
@@ -1135,38 +313,44 @@ public class FixedControllerPro : MonoBehaviour
             crosshairImage.color = crosshairColor;
         }
 
-        playerCamera.fieldOfView = fov;
-        originalScale = transform.localScale;
-        if (joint) jointOriginalPos = joint.localPosition;
-
-        if (!unlimitedSprint)
+        if (playerCamera)
         {
-            sprintRemaining = sprintDuration;
-            sprintCooldownReset = sprintCooldown;
+            playerCamera.fieldOfView = fov;
+            cameraEffects = playerCamera.GetComponent<CameraRecoil>();
         }
+        originalCapsuleHeight = capCollider.height;
+        originalCapsuleCenter = capCollider.center;
 
+        sprintRemaining = sprintDuration;
+        sprintCooldownTimer = sprintCooldown;
         breathRemaining = breathDuration;
         currentSensitivity = mouseSensitivity;
 
-        if (scopeOverlay) scopeOverlay.alpha = 0f;
+        yaw = transform.eulerAngles.y;
+        if (cameraRoot)
+        {
+            float camPitch = cameraRoot.eulerAngles.x;
+            pitch = camPitch > 180f ? camPitch - 360f : camPitch;
+            eyeOffsetYawSpace = Quaternion.Inverse(Quaternion.Euler(0f, yaw, 0f)) * (cameraRoot.position - transform.position);
+        }
 
-        yaw = transform.localEulerAngles.y; // Başlangıç yönünü kaydet
+        if (maxStepHeight < 0f) maxStepHeight = CapsuleWorldHeight() * 0.3f;
+
+        DetachCameraIfNeeded();
+        RefreshOwnColliders();
     }
 
-    private void Start()
+    void Start()
     {
-        if (lockCursor) Cursor.lockState = CursorLockMode.Locked;
-
+        if (lockCursor) { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
         if (!crosshair && crosshairImage) crosshairImage.gameObject.SetActive(false);
 
-        sprintBarCG = (useSprintBar) ? (sprintBarBG ? sprintBarBG.GetComponentInParent<CanvasGroup>() : null) : null;
+        sprintBarCG = (useSprintBar && sprintBarBG) ? sprintBarBG.GetComponentInParent<CanvasGroup>() : null;
 
-        // Sprint bar boyutlandırma kodları (Eğer UI Canvas Scaler kullanıyorsan burayı silebilirsin)
         if (useSprintBar && sprintBarBG && sprintBar)
         {
             sprintBarBG.gameObject.SetActive(true);
             sprintBar.gameObject.SetActive(true);
-            // ... (Eski boyut kodların varsa burada kalabilir) ...
             if (hideBarWhenFull && sprintBarCG) sprintBarCG.alpha = 0f;
         }
         else
@@ -1176,474 +360,728 @@ public class FixedControllerPro : MonoBehaviour
         }
     }
 
-    private void Update()
+    void OnDestroy()
     {
-        if (Time.timeScale == 0f) return; // Oyun duraklatıldıysa çalışma
+        // Kamerayı gövdeden ayırdıysak oyuncuyla birlikte onu da temizle.
+        if (cameraDetached && cameraRoot) Destroy(cameraRoot.gameObject);
+    }
 
-        UpdateSensitivity();
-        HandleZoomAndScope();
-        HandleSprintUI();
-        HandleJump();
+    void Update()
+    {
+        if (IsTimeFrozen) return;
+
+        ReadInput();
         HandleCrouch();
-        CheckGround();
-        HandleHeadBob();
-        ApplyWeaponSway(); // Sway + Weapon Bob burada
         HandleBreath();
-        TrackFallForDamage();
-        HandleRecoil();
+        HandleSprintStamina();
+        UpdateSensitivity();
     }
 
-    private void LateUpdate()
+    void FixedUpdate()
     {
-        if (Time.timeScale == 0f) return;
-        HandleCamera();
+        if (IsTimeFrozen) return;
+
+        float dt = Time.fixedDeltaTime;
+        UpdateGround();
+
+        rb.MoveRotation(Quaternion.Euler(0f, yaw, 0f));
+
+        Vector3 wishDir = Quaternion.Euler(0f, yaw, 0f) * Vector3.ClampMagnitude(new Vector3(inputH, 0f, inputV), 1f);
+        isSprinting = wantSprint && wishDir.sqrMagnitude > 0.01f && isGrounded;
+
+        HandleJump();
+        Move(wishDir, dt);
+        if (isGrounded && !isControllingBullet) TryStepUp(wishDir);
+        TrackLanding();
     }
 
-    private void FixedUpdate()
+    void LateUpdate()
     {
-        if (Time.timeScale == 0f) return;
-        HandleMovement();
-    }
-
-    #region Handlers
-    private void UpdateSensitivity()
-    {
-        float baseSens = mouseSensitivity;
-        float sens = baseSens;
-
-        if (scaleSensitivityWithFOV && isZoomed)
-            sens *= zoomSensitivityMultiplier;
-
-        if (isHoldingBreath)
-            sens *= steadySensitivityMultiplier;
-
-        currentSensitivity = sens;
-    }
-
-    private void HandleRecoil()
-    {
-        targetRecoilRotation = Vector3.Lerp(targetRecoilRotation, Vector3.zero, returnSpeed * Time.deltaTime);
-        currentRecoilRotation = Vector3.Slerp(currentRecoilRotation, targetRecoilRotation, snappiness * Time.fixedDeltaTime);
-    }
-
-    public void RecoilFire()
-    {
-        targetRecoilRotation += new Vector3(
-            recoilX,
-            UnityEngine.Random.Range(-recoilY, recoilY),
-            UnityEngine.Random.Range(-recoilZ, recoilZ)
-        );
-    }
-
-    private void HandleCamera()
-    {
-        if (!cameraCanMove) return;
-
-        float targetMx = Input.GetAxisRaw("Mouse X");
-        float targetMy = Input.GetAxisRaw("Mouse Y");
-
-        // Smooth Mouse
-        currentMouseDelta = Vector2.Lerp(currentMouseDelta, new Vector2(targetMx, targetMy), Time.deltaTime * mouseSmoothness);
-
-        float rotationAmountX = currentMouseDelta.x * currentSensitivity;
-        float rotationAmountY = currentMouseDelta.y * currentSensitivity;
-
-        yaw += rotationAmountX;
-        pitch -= rotationAmountY;
-        pitch = Mathf.Clamp(pitch, -maxLookAngle, maxLookAngle);
-
-        // Gövde döner
-        transform.localEulerAngles = new Vector3(0f, yaw, 0f);
-
-        // Kafa (Kamera) döner
-        if (cameraRoot != null)
-        {
-            cameraRoot.localEulerAngles = new Vector3(pitch, 0f, 0f);
-        }
-    }
-
-    private void HandleMovement()
-    {
-        if (!playerCanMove) return;
-
-        // 1. Girdileri al (Raw)
-        float h = Input.GetAxisRaw("Horizontal");
-        float v = Input.GetAxisRaw("Vertical");
-
-        // 2. Yönü Kameraya Göre Hesapla (Paralaks hatasını çözer)
-        Transform camTransform = playerCamera.transform;
-        Vector3 camForward = camTransform.forward;
-        Vector3 camRight = camTransform.right;
-
-        camForward.y = 0f;
-        camRight.y = 0f;
-        camForward.Normalize();
-        camRight.Normalize();
-
-        Vector3 moveDir = (camForward * v) + (camRight * h);
-        if (moveDir.magnitude > 1f) moveDir.Normalize();
-
-        isWalking = (moveDir.magnitude > 0.001f) && isGrounded;
-
-        // Sprint Kontrolü
-        bool wantSprint = enableSprint && Input.GetKey(sprintKey) && !isZoomed;
-        bool canSprint = wantSprint && (unlimitedSprint || (sprintRemaining > 0f && !isSprintCooldown));
-        float currentSpeed = canSprint ? sprintSpeed : walkSpeed;
-
-        // 3. Hedef Hızı Hesapla
-        Vector3 targetVelocity = moveDir * currentSpeed;
-
-        // 4. Hız Değişimi (Fizik)
-        Vector3 velocity = rb.linearVelocity;
-        Vector3 velocityChange = (targetVelocity - velocity);
-
-        velocityChange.x = Mathf.Clamp(velocityChange.x, -maxVelocityChange, maxVelocityChange);
-        velocityChange.z = Mathf.Clamp(velocityChange.z, -maxVelocityChange, maxVelocityChange);
-        velocityChange.y = 0f; // Yerçekimine dokunma
-
-        // 5. Durma Anında Hızlı Sönümleme (Gecikmeyi önler)
-        if (h == 0 && v == 0)
-        {
-            // Yürüme tuşu bırakıldıysa hızı hızla sıfırla (Lerp)
-            Vector3 currentVel = rb.linearVelocity;
-            Vector3 dampedVel = Vector3.Lerp(new Vector3(currentVel.x, 0, currentVel.z), Vector3.zero, Time.deltaTime * 15f);
-            rb.linearVelocity = new Vector3(dampedVel.x, currentVel.y, dampedVel.z);
-        }
-        else
-        {
-            rb.AddForce(velocityChange, ForceMode.VelocityChange);
-        }
-
-        // Sprint Mantığı (UI ve Değişkenler)
-        if (canSprint && moveDir.magnitude > 0.1f)
-        {
-            isSprinting = true;
-            if (isCrouched) ToggleCrouch();
-            if (hideBarWhenFull && !unlimitedSprint && sprintBarCG)
-                sprintBarCG.alpha = Mathf.Min(1f, sprintBarCG.alpha + 5f * Time.deltaTime);
-
-            if (!unlimitedSprint)
-            {
-                sprintRemaining -= Time.deltaTime;
-                if (sprintRemaining <= 0f) { isSprinting = false; isSprintCooldown = true; }
-            }
-            playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, sprintFOV, sprintFOVStepTime * Time.deltaTime * sprintFOVSmoothing);
-        }
-        else
-        {
-            isSprinting = false;
-            if (hideBarWhenFull && useSprintBar && sprintRemaining == sprintDuration && sprintBarCG)
-                sprintBarCG.alpha = Mathf.Max(0f, sprintBarCG.alpha - 3f * Time.deltaTime);
-
-            if (enableSprint && !unlimitedSprint)
-            {
-                sprintRemaining = Mathf.Clamp(sprintRemaining + Time.deltaTime, 0f, sprintDuration);
-                if (isSprintCooldown)
-                {
-                    sprintCooldown -= Time.deltaTime;
-                    if (sprintCooldown <= 0f) { isSprintCooldown = false; sprintCooldown = sprintCooldownReset; }
-                }
-                else sprintCooldown = sprintCooldownReset;
-            }
-        }
-    }
-
-    private void HandleZoomAndScope()
-    {
-        if (!enableZoom) return;
-
-        if (Input.GetKeyDown(zoomKey) && !holdToZoom && !isSprinting) isZoomed = !isZoomed;
-
-        if (holdToZoom && !isSprinting)
-        {
-            if (Input.GetKeyDown(zoomKey)) isZoomed = true;
-            else if (Input.GetKeyUp(zoomKey)) isZoomed = false;
-        }
-
-        float targetFov = (isZoomed) ? zoomFOV : fov;
-        if (!isSprinting) playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, targetFov, zoomStepTime * Time.deltaTime);
-
-        if (scopeOverlay)
-        {
-            float targetAlpha = isZoomed ? 1f : 0f;
-            scopeOverlay.alpha = Mathf.MoveTowards(scopeOverlay.alpha, targetAlpha, scopeFadeSpeed * Time.deltaTime);
-            scopeOverlay.blocksRaycasts = isZoomed;
-            scopeOverlay.interactable = isZoomed;
-        }
-    }
-
-    private void HandleSprintUI()
-    {
-        if (!enableSprint || unlimitedSprint || !useSprintBar || !sprintBar) return;
-        float sprintRemainingPercent = sprintRemaining / sprintDuration;
-        sprintBar.transform.localScale = new Vector3(sprintRemainingPercent, 1f, 1f);
-    }
-
-    private void HandleJump()
-    {
-        if (!enableJump) return;
-        if (Input.GetKeyDown(jumpKey) && isGrounded) Jump();
-    }
-
-    private void HandleCrouch()
-    {
-        if (!enableCrouch) return;
-        if (Input.GetKeyDown(crouchKey) && !holdToCrouch) ToggleCrouch();
-
-        if (holdToCrouch)
-        {
-            if (Input.GetKeyDown(crouchKey)) { isCrouched = false; ToggleCrouch(); }
-            else if (Input.GetKeyUp(crouchKey)) { isCrouched = true; ToggleCrouch(); }
-        }
-    }
-
-    private void HandleHeadBob()
-    {
-        if (!enableHeadBob || !joint) return;
-        float bobScale = 1f;
-        if (isZoomed) bobScale *= 0.75f;
-        if (isHoldingBreath) bobScale *= 0.35f;
-
-        if (isWalking)
-        {
-            float speed = bobSpeed * bobScale;
-            if (isSprinting) { speed *= 0.7f; bobScale *= sprintBobReduction; }
-            else if (isCrouched) { speed *= speedReduction; }
-
-            bobTimer += Time.deltaTime * speed;
-            float smoothBobX = Mathf.Sin(bobTimer) * bobAmount.x * bobScale;
-            float smoothBobY = Mathf.Abs(Mathf.Sin(bobTimer * 2f)) * bobAmount.y * bobScale;
-            float smoothBobZ = Mathf.Sin(bobTimer * 0.5f) * bobAmount.z * bobScale;
-
-            joint.localPosition = new Vector3(jointOriginalPos.x + smoothBobX, jointOriginalPos.y + smoothBobY, jointOriginalPos.z + smoothBobZ);
-        }
-        else
-        {
-            bobTimer = 0f;
-            float returnSpeed = bobSpeed * 2f;
-            joint.localPosition = Vector3.Lerp(joint.localPosition, jointOriginalPos, Time.deltaTime * returnSpeed);
-        }
-    }
-
-    private void ApplyWeaponSway()
-    {
-        if (!weapon) return;
-
-        // --- 1. SADECE MOUSE SWAY (DÖNÜŞ GECİKMESİ) ---
-        // Pozisyon değiştirme kodlarını sildik, onu artık WeaponBobbing scripti yapıyor.
-
-        float swayMultiplier = 1f;
-        if (isZoomed) swayMultiplier *= zoomSwayReduction;
-        if (isHoldingBreath) swayMultiplier *= breathSwayReduction;
-        if (isSprinting) swayMultiplier *= sprintSwayMultiplier;
-
-        // Smooth Mouse Delta'yı hesapla
-        smoothedMouseDelta = Vector2.Lerp(smoothedMouseDelta, new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")), Time.deltaTime * swaySmooth);
-
-        // Hedef rotasyonu hesapla
-        float targetX = Mathf.Clamp(-smoothedMouseDelta.y * swayAmount * swayMultiplier, -maxSwayAngle, maxSwayAngle);
-        float targetY = Mathf.Clamp(smoothedMouseDelta.x * swayAmount * swayMultiplier, -maxSwayAngle, maxSwayAngle);
-
-        Quaternion targetRotation = weaponOriginalRotation * Quaternion.Euler(targetX, targetY, 0f);
-
-        float smoothSpeed = swaySmooth;
-        if (isZoomed || isHoldingBreath) smoothSpeed += 3f;
-
-        // Recoil (Geri Tepme) varsa onu da ekle
-        Quaternion recoilRot = Quaternion.Euler(currentRecoilRotation.x, currentRecoilRotation.y, currentRecoilRotation.z);
-        Quaternion finalRotation = targetRotation * recoilRot;
-
-        // SADECE ROTASYONU UYGULA
-        weapon.localRotation = Quaternion.Slerp(weapon.localRotation, finalRotation, Time.deltaTime * smoothSpeed);
-
-        // --- 2. WEAPON BOB KISMI SİLİNDİ ---
-        // Artık WeaponHolder'ın pozisyonuna bu script dokunmuyor.
-    }
-    /*
-    private void HandleBreath()
-    {
-        if (!useBreathLimit) return;
-
-        // 1. Nefes Mantığı (Azalma / Artma)
-        if (isHoldingBreath)
-        {
-            // Nefes tutuyorsan azalt
-            breathRemaining -= Time.deltaTime;
-            breathRemaining = Mathf.Max(0f, breathRemaining);
-        }
-        else
-        {
-            // Tutmuyorsan doldur (Recovery hızıyla)
-            breathRemaining += Time.deltaTime * breathRecovery;
-            breathRemaining = Mathf.Min(breathRemaining, breathDuration);
-        }
-
-        // 2. UI Barını Güncelle
-        if (breathBar)
-        {
-            // 0 ile 1 arasında oranla
-            float breathPercent = breathRemaining / breathDuration;
-            breathBar.fillAmount = breathPercent;
-
-            // Rengi değiştir (İsteğe bağlı): Nefes azaldıkça kırmızılaşsın
-            // breathBar.color = Color.Lerp(Color.red, Color.white, breathPercent);
-        }
-
-        // 3. Barı Göster/Gizle (Fade Effect)
-        if (breathBarCG)
-        {
-            // Eğer nefes tam doluysa (kimse nefes tutmuyorsa) barı gizle (Alpha 0)
-            // Eğer nefes azalıyorsa veya doluyorsa barı göster (Alpha 1)
-            float targetAlpha = (breathRemaining >= breathDuration * 0.99f) ? 0f : 1f;
-
-            // Yumuşak geçiş
-            breathBarCG.alpha = Mathf.Lerp(breathBarCG.alpha, targetAlpha, Time.deltaTime * 5f);
-        }
-    }   
-    */
-    private void HandleBreath()
-    {
-        if (!useBreathLimit)
-        {
-            isHoldingBreath = false;
-            return;
-        }
-
-        bool wantsToHoldBreath = isZoomed && Input.GetKey(steadyAimKey);
-
-        // 1. Durum Kontrolü:
-        if (isHoldingBreath)
-        {
-            // Eğer şu an nefes tutuyorsak:
-            // Tuşu bıraktıysa VEYA nefes bittiyse durdur.
-            if (!wantsToHoldBreath || breathRemaining <= 0f)
-            {
-                isHoldingBreath = false;
-
-                // Eğer nefes bittiği için durduysa, 'outOfBreath' kilidini aç
-                if (breathRemaining <= 0f)
-                {
-                    outOfBreath = true;
-                    breathRemaining = 0f; // Tam 0'a eşitle
-                }
-            }
-        }
-        else
-        {
-            // Eğer şu an nefes tutmuyorsak:
-            // Tekrar başlamak için 'outOfBreath' kilidinin kalkmış olması lazım.
-            // Yani nefes biraz dolana kadar (örneğin %20) tekrar tutamazsın.
-
-            if (outOfBreath)
-            {
-                // Nefes %20'nin (veya 1 saniyenin) üzerine çıkarsa kilidi kaldır
-                if (breathRemaining > 1f)
-                {
-                    outOfBreath = false;
-                }
-            }
-
-            // Kilit yoksa ve tuşa basıyorsa başlat
-            if (!outOfBreath && wantsToHoldBreath && breathRemaining > 0.1f)
-            {
-                isHoldingBreath = true;
-            }
-        }
-
-        // 2. Nefes Azaltma / Doldurma İşlemi
-        if (isHoldingBreath)
-        {
-            breathRemaining -= Time.deltaTime;
-            breathRemaining = Mathf.Max(0f, breathRemaining);
-        }
-        else
-        {
-            breathRemaining += Time.deltaTime * breathRecovery;
-            breathRemaining = Mathf.Min(breathRemaining, breathDuration);
-        }
-
-        // 3. UI Güncelleme (Bar ve Görünürlük)
-        if (breathBar)
-        {
-            float breathPercent = breathRemaining / breathDuration;
-            breathBar.fillAmount = breathPercent;
-
-            // İsteğe bağlı: Nefes tükendiyse bar kırmızı olsun, dolunca beyaza dönsün
-            if (outOfBreath) breathBar.color = Color.red;
-            else breathBar.color = Color.white;
-        }
-
-        if (breathBarCG)
-        {
-            // Bar doluyken gizle, azalınca göster
-            float targetAlpha = (breathRemaining >= breathDuration * 0.99f) ? 0f : 1f;
-            breathBarCG.alpha = Mathf.Lerp(breathBarCG.alpha, targetAlpha, Time.deltaTime * 5f);
-        }
-    }
-    private void TrackFallForDamage()
-    {
-        if (!enableFallDamage) return;
-        if (!isGrounded) minYVelDuringFall = Mathf.Min(minYVelDuringFall, rb.linearVelocity.y);
-        if (isGrounded && !wasGroundedLastFrame)
-        {
-            if (minYVelDuringFall < safeFallSpeed)
-            {
-                float t = Mathf.InverseLerp(safeFallSpeed, lethalFallSpeed, minYVelDuringFall);
-                float dmg = Mathf.Lerp(0f, maxFallDamage, t);
-                onFallDamage?.Invoke(dmg);
-            }
-            minYVelDuringFall = 0f;
-        }
-        wasGroundedLastFrame = isGrounded;
+        if (IsTimeFrozen) return;
+
+        float dtU = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+
+        HandleCursorRelock();
+        HandleLook(dtU);
+        UpdateCameraTransform(dtU);
+        UpdateFOV(dtU);
+        UpdateWeaponMotion();
     }
     #endregion
 
-    #region Utility
-    private void CheckGround()
+    bool IsTimeFrozen => Time.timeScale == 0f || GameTime.Paused;
+
+    // =====================================================================
+    #region Input
+    void ReadInput()
     {
-        Vector3 origin = transform.position;
-        float radius = groundCheckRadius;
-        float dist = groundCheckDistance;
-        CapsuleCollider capsule = GetComponent<CapsuleCollider>();
-        if (capsule != null) origin = transform.position + Vector3.up * (capsule.center.y - capsule.height * 0.5f + 0.1f);
-
-        bool wasGrounded = isGrounded;
-        bool sphereHit = Physics.SphereCast(origin, radius, Vector3.down, out RaycastHit sphereHitInfo, dist, groundLayer);
-        bool rayHit = Physics.Raycast(origin, Vector3.down, out RaycastHit rayHitInfo, dist + radius, groundLayer);
-        isGrounded = sphereHit || rayHit;
-
-        if (showGroundCheckDebug)
+        if (!playerCanMove || isControllingBullet)
         {
-            Color debugColor = isGrounded ? Color.green : Color.red;
-            Debug.DrawRay(origin, Vector3.down * (dist + radius), debugColor, 0.1f);
+            inputH = inputV = 0f;
+            wantSprint = false;
+            return;
+        }
+
+        inputH = Input.GetAxisRaw("Horizontal");
+        inputV = Input.GetAxisRaw("Vertical");
+
+        wantSprint = enableSprint && Input.GetKey(sprintKey) && !isAiming && !isCrouched && inputV > 0.1f
+                     && (unlimitedSprint || (sprintRemaining > 0f && !isSprintCooldown));
+
+        if (enableJump && Input.GetKeyDown(jumpKey)) jumpBufferedUntil = Time.time + jumpBufferTime;
+    }
+
+    void HandleCursorRelock()
+    {
+        // Alt-Tab sonrası tıklayınca imleç tekrar kilitlensin.
+        if (lockCursor && Cursor.lockState != CursorLockMode.Locked && Input.GetMouseButtonDown(0))
+        {
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
         }
     }
+    #endregion
 
-    private void Jump()
+    // =====================================================================
+    #region Look & Camera
+    void UpdateSensitivity()
     {
-        if (!isGrounded) return;
-        Vector3 vel = rb.linearVelocity;
-        vel.y = 0f;
-        rb.linearVelocity = vel;
-        rb.AddForce(Vector3.up * jumpPower, ForceMode.Impulse);
-        isGrounded = false;
-        if (isCrouched && !holdToCrouch) ToggleCrouch();
+        float sens = mouseSensitivity;
+        if (isScoped && scaleSensitivityWithFOV)
+            sens *= aimSensMultiplier > 0f ? aimSensMultiplier : zoomSensitivityMultiplier;
+        if (isHoldingBreath) sens *= steadySensitivityMultiplier;
+        currentSensitivity = sens;
     }
 
-    private void ToggleCrouch()
+    void HandleLook(float dtU)
     {
-        if (isCrouched)
+        rawMouseDelta = new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y"));
+        bool cursorFree = lockCursor && Cursor.lockState != CursorLockMode.Locked;
+        if (!cameraCanMove || isControllingBullet || cursorFree)
+            rawMouseDelta = Vector2.zero;
+
+        Vector2 look = rawMouseDelta;
+        if (smoothMouse && mouseSmoothness > 0f)
         {
-            transform.localScale = new Vector3(originalScale.x, originalScale.y, originalScale.z);
-            walkSpeed /= Mathf.Max(0.0001f, speedReduction);
-            isCrouched = false;
+            smoothedLook = Vector2.Lerp(smoothedLook, look, 1f - Mathf.Exp(-mouseSmoothness * dtU));
+            look = smoothedLook;
+        }
+
+        yaw += look.x * currentSensitivity;
+        pitch += (invertCamera ? look.y : -look.y) * currentSensitivity;
+        pitch = Mathf.Clamp(pitch, -maxLookAngle, maxLookAngle);
+    }
+
+    void UpdateCameraTransform(float dtU)
+    {
+        if (!cameraRoot) return;
+        float dt = Time.deltaTime;
+
+        // --- Crouch göz yüksekliği ---
+        crouchEyeOffset = Mathf.Lerp(crouchEyeOffset, crouchEyeOffsetTarget, 1f - Mathf.Exp(-crouchTransitionSpeed * dt));
+
+        // --- Basamak yumuşatma: step-up anında kamera eski yükseklikten yumuşakça yetişir ---
+        if (dt > 0f)
+            stepCameraOffset = Mathf.SmoothDamp(stepCameraOffset, 0f, ref stepCameraVelocity, stepSmoothTime, Mathf.Infinity, dt);
+
+        // Interpolation henüz yükselişin tamamını göstermiyorsa sadece görünen kısmı telafi et
+        float stepCompensation = 0f;
+        if (pendingStepHeight > 0f)
+        {
+            float alpha = Mathf.Clamp01((Time.time - pendingStepTime) / Mathf.Max(0.0001f, Time.fixedDeltaTime));
+            if (alpha >= 1f)
+            {
+                stepCameraOffset = Mathf.Max(stepCameraOffset - pendingStepHeight, -maxStepHeight * 1.5f);
+                pendingStepHeight = 0f;
+            }
+            else stepCompensation = -pendingStepHeight * alpha;
+        }
+
+        // --- İniş yaylanması ---
+        if (pendingLandingSpeed > 0f)
+        {
+            landingVelocity -= Mathf.Min(pendingLandingSpeed * landingDipPerSpeed, maxLandingDip) * 12f;
+            pendingLandingSpeed = 0f;
+        }
+        float springAccel = -landingSpringStiffness * landingOffset - landingSpringDamping * landingVelocity;
+        landingVelocity += springAccel * dtU;
+        landingOffset += landingVelocity * dtU;
+        landingOffset = Mathf.Clamp(landingOffset, -maxLandingDip, maxLandingDip);
+
+        // --- Head bob ---
+        Vector3 horizVel = rb.linearVelocity; horizVel.y = 0f;
+        float speed01 = isGrounded ? Mathf.Clamp01(horizVel.magnitude / Mathf.Max(0.01f, walkSpeed)) : 0f;
+        bobBlend = Mathf.Lerp(bobBlend, speed01, 1f - Mathf.Exp(-10f * dt));
+        Vector2 bob = Vector2.zero;
+        float roll = 0f;
+        if (enableHeadBob)
+        {
+            float freq = bobSpeed * (isSprinting ? 1.25f : isCrouched ? 0.8f : 1f);
+            bobTimer += dt * freq * Mathf.Max(speed01, 0.2f);
+            float amp = bobBlend * (isScoped ? 0.15f : isAiming ? 0.5f : 1f) * (isSprinting ? sprintBobReduction * 1.4f : 1f);
+            bob.x = Mathf.Sin(bobTimer) * bobAmount.x * amp;
+            bob.y = (0.5f - Mathf.Cos(bobTimer * 2f) * 0.5f) * -bobAmount.y * amp; // her adımda hafif çökme
+            roll = Mathf.Sin(bobTimer) * bobRoll * amp;
+
+            int sign = Mathf.Cos(bobTimer * 2f) > 0f ? 1 : -1;
+            if (sign != lastFootstepSign && sign > 0 && bobBlend > 0.3f) OnFootstep?.Invoke();
+            lastFootstepSign = sign;
+        }
+
+        // --- Strafe tilt ---
+        float targetTilt = isControllingBullet ? 0f : -inputH * strafeTilt * (isScoped ? 0.2f : 1f);
+        currentTilt = Mathf.Lerp(currentTilt, targetTilt, 1f - Mathf.Exp(-tiltSmooth * dt));
+
+        // --- Dürbün salınımı (nefes) ---
+        Vector2 sway = ScopeSway();
+
+        Quaternion yawRot = Quaternion.Euler(0f, yaw, 0f);
+        Vector3 right = yawRot * Vector3.right;
+        float vertical = stepCameraOffset + stepCompensation + landingOffset - crouchEyeOffset + bob.y;
+
+        cameraRoot.position = transform.position + yawRot * eyeOffsetYawSpace + Vector3.up * vertical + right * bob.x;
+        cameraRoot.rotation = Quaternion.Euler(pitch + sway.y, yaw + sway.x, currentTilt + roll);
+    }
+
+    Vector2 ScopeSway()
+    {
+        if (!isScoped || scopeSwayAmount <= 0f) return Vector2.zero;
+        float t = Time.unscaledTime * scopeSwaySpeed;
+        float amount = scopeSwayAmount;
+        if (isHoldingBreath) amount *= steadySwayMultiplier;
+        else if (outOfBreath) amount *= 2.2f;
+        if (isSprinting || !isGrounded) amount *= 2f;
+        // Yavaş "8" çizen nefes hareketi + hafif gürültü
+        float x = (Mathf.Sin(t) + (Mathf.PerlinNoise(t * 0.7f, 0.3f) - 0.5f) * 0.8f) * amount;
+        float y = (Mathf.Sin(t * 2f) * 0.5f + (Mathf.PerlinNoise(0.7f, t * 0.7f) - 0.5f) * 0.8f) * amount;
+        return new Vector2(x, y);
+    }
+
+    void UpdateFOV(float dtU)
+    {
+        if (!playerCamera) return;
+
+        float target = fov;
+        float speed = zoomStepTime;
+        if (isScoped)
+        {
+            target = aimFov > 0f ? aimFov : zoomFOV;
+            speed = scopeFovSpeed;
+        }
+        else if (isSprinting)
+        {
+            target = sprintFOV;
+        }
+        else if (Mathf.Abs(playerCamera.fieldOfView - fov) > 15f)
+        {
+            speed = scopeFovSpeed; // dürbünden çıkış hızlı olsun
+        }
+
+        fovKick = Mathf.Lerp(fovKick, 0f, 1f - Mathf.Exp(-8f * dtU));
+        playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, target + fovKick, 1f - Mathf.Exp(-speed * dtU));
+    }
+
+    /// <summary>Anlık FOV vuruşu (ateş, patlama vb.). Pozitif = geniş.</summary>
+    public void AddFovKick(float degrees) => fovKick += degrees;
+
+    /// <summary>Silah her kare nişan durumunu bildirir.</summary>
+    /// <param name="aiming">Nişan tuşu basılı (ADS hareketi sürüyor olabilir)</param>
+    /// <param name="scoped">Dürbün tamamen açık (zoom + overlay)</param>
+    public void SetAimState(bool aiming, bool scoped, float scopedFov, float scopedSensitivityMultiplier)
+    {
+        isAiming = aiming;
+        isScoped = scoped;
+        aimFov = scopedFov;
+        aimSensMultiplier = scopedSensitivityMultiplier;
+    }
+
+    void DetachCameraIfNeeded()
+    {
+        if (!detachCameraFromScaledBody || !cameraRoot || cameraRoot == transform || !cameraRoot.IsChildOf(transform)) return;
+
+        Vector3 s = transform.lossyScale;
+        bool uniform = Mathf.Approximately(s.x, s.y) && Mathf.Approximately(s.y, s.z);
+        if (uniform) return;
+
+        // Ölçekli bir parent altında dönen objeler yamulur (shear). Kamerayı kök seviyeye alıp
+        // aynı dünya ölçeğini kendi üzerinde tutuyoruz: düz bakarken görüntü birebir aynı kalır.
+        cameraRoot.SetParent(null, true);
+        cameraRoot.name = name + "_" + cameraRoot.name;
+        cameraDetached = true;
+    }
+    #endregion
+
+    // =====================================================================
+    #region Movement
+    float CurrentMoveSpeed()
+    {
+        float speed = walkSpeed;
+        if (isSprinting) speed = sprintSpeed;
+        if (isCrouched) speed = walkSpeed * speedReduction;
+        if (isAiming) speed *= aimSpeedMultiplier;
+        return speed;
+    }
+
+    void Move(Vector3 wishDir, float dt)
+    {
+        Vector3 vel = rb.linearVelocity;
+        float targetSpeed = CurrentMoveSpeed();
+        bool hasInput = wishDir.sqrMagnitude > 0.0001f;
+
+        if (isControllingBullet)
+        {
+            rb.useGravity = !isGrounded;
+            rb.linearVelocity = new Vector3(0f, isGrounded ? 0f : vel.y, 0f);
+            return;
+        }
+
+        if (isGrounded)
+        {
+            // Hedef hızı zemin düzlemine yansıt: rampada/merdivende yukarı-aşağı akıcı hareket.
+            Vector3 target = Vector3.zero;
+            if (hasInput)
+            {
+                Vector3 onPlane = Vector3.ProjectOnPlane(wishDir, groundNormal);
+                if (onPlane.sqrMagnitude > 0.0001f) target = onPlane.normalized * wishDir.magnitude * targetSpeed;
+            }
+
+            Vector3 currentOnPlane = Vector3.ProjectOnPlane(vel, groundNormal);
+            float accel = hasInput ? groundAcceleration : groundDeceleration;
+            Vector3 newVel = Vector3.MoveTowards(currentOnPlane, target, accel * dt);
+
+            // Zemine yapış: küçük boşlukları kapat, basamaktan/rampadan inerken havalanma.
+            if (groundDistance > GroundSkin)
+                newVel += -groundNormal * Mathf.Min((groundDistance - GroundSkin) / dt, 12f);
+
+            rb.useGravity = false; // yerde yerçekimi kapalı → eğimde kaymaz, durunca yerinde kalır
+            rb.linearVelocity = newVel;
         }
         else
         {
-            transform.localScale = new Vector3(originalScale.x, crouchHeight, originalScale.z);
-            walkSpeed *= speedReduction;
-            isCrouched = true;
+            rb.useGravity = true;
+            Vector3 horiz = new Vector3(vel.x, 0f, vel.z);
+            if (hasInput)
+                horiz = Vector3.MoveTowards(horiz, wishDir * targetSpeed, airAcceleration * dt);
+
+            float vy = vel.y;
+            if (vy < 0f) vy += Physics.gravity.y * (fallGravityMultiplier - 1f) * dt;
+            rb.linearVelocity = new Vector3(horiz.x, vy, horiz.z);
         }
+    }
+
+    void HandleJump()
+    {
+        if (!enableJump || isControllingBullet || !playerCanMove) return;
+        if (Time.time > jumpBufferedUntil) return;
+
+        bool canJump = isGrounded || (Time.time - lastGroundedTime <= coyoteTime && Time.time > snapLockedUntil);
+        if (!canJump) return;
+
+        if (isCrouched && !TryStandUp()) return;
+
+        jumpBufferedUntil = -1f;
+        snapLockedUntil = Time.time + 0.2f; // zıplarken zemine yapıştırma
+        isGrounded = false;
+        rb.useGravity = true;
+
+        Vector3 vel = rb.linearVelocity;
+        vel.y = jumpPower;
+        rb.linearVelocity = vel;
+    }
+
+    void TryStepUp(Vector3 wishDir)
+    {
+        if (maxStepHeight <= 0f || wishDir.sqrMagnitude < 0.01f) return;
+
+        Vector3 dir = wishDir.normalized;
+        GetCapsuleWorld(out Vector3 top, out Vector3 bottom, out float radius);
+        Vector3 feet = bottom - Vector3.up * radius;
+        float probe = radius + 0.2f;
+
+        // 1) Ayak hizasında bir engel var mı ve dik mi?
+        if (!Physics.Raycast(feet + Vector3.up * 0.04f, dir, out RaycastHit low, probe, groundLayer, QueryTriggerInteraction.Ignore))
+            return;
+        if (IsOwnCollider(low.collider)) return;
+        if (Vector3.Angle(low.normal, Vector3.up) <= maxSlopeAngle) return; // eğim; normal hareket halleder
+
+        // 2) Basamak yüksekliğinin üstü boş mu?
+        if (Physics.Raycast(feet + Vector3.up * (maxStepHeight + 0.02f), dir, probe + 0.1f, groundLayer, QueryTriggerInteraction.Ignore))
+            return;
+
+        // 3) Basamağın üst yüzeyini bul
+        Vector3 downOrigin = low.point + dir * 0.08f;
+        downOrigin.y = feet.y + maxStepHeight + 0.05f;
+        if (!Physics.Raycast(downOrigin, Vector3.down, out RaycastHit topHit, maxStepHeight + 0.05f, groundLayer, QueryTriggerInteraction.Ignore))
+            return;
+        if (Vector3.Angle(topHit.normal, Vector3.up) > maxSlopeAngle) return;
+
+        float height = topHit.point.y - feet.y;
+        if (height <= 0.02f || height > maxStepHeight) return;
+
+        // 4) Yeni konumda kapsül sığıyor mu?
+        Vector3 offset = Vector3.up * (height + 0.01f) + dir * 0.02f;
+        int overlaps = Physics.OverlapCapsuleNonAlloc(top + offset, bottom + offset, radius * 0.95f, overlapBuffer, groundLayer, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < overlaps; i++)
+            if (!IsOwnCollider(overlapBuffer[i])) return;
+
+        rb.position += offset;
+        // Kamera eski yükseklikte kalır, sonra yumuşakça yetişir. Rigidbody interpolation yükselişi
+        // bir fizik adımına yaydığı için ofseti de aynı oranda uyguluyoruz (bkz. UpdateCameraTransform).
+        pendingStepHeight += height;
+        pendingStepTime = Time.fixedTime;
+    }
+    #endregion
+
+    // =====================================================================
+    #region Ground
+    void UpdateGround()
+    {
+        wasGrounded = isGrounded;
+
+        GetCapsuleWorld(out _, out Vector3 bottom, out float radius);
+        float castRadius = radius * 0.9f;
+        float castUp = radius * 0.5f;
+        Vector3 origin = bottom + Vector3.up * castUp;
+        float restDistance = castUp + (radius - castRadius);
+        float castDistance = restDistance + groundSnapDistance + GroundSkin;
+
+        bool hit = SphereCastIgnoringSelf(origin, castRadius, castDistance, out RaycastHit hitInfo);
+
+        bool snapAllowed = Time.time > snapLockedUntil;
+        isGrounded = false;
+        groundNormal = Vector3.up;
+        groundDistance = 0f;
+
+        if (hit && Time.time > snapLockedUntil)
+        {
+            groundDistance = Mathf.Max(0f, hitInfo.distance - restDistance);
+            Vector3 normal = hitInfo.normal;
+
+            // Kenarlarda sphere cast'in normali yuvarlanır; mümkünse gerçek yüzey normalini al.
+            if (Physics.Raycast(hitInfo.point + Vector3.up * 0.05f, Vector3.down, out RaycastHit surface, 0.15f, groundLayer, QueryTriggerInteraction.Ignore)
+                && !IsOwnCollider(surface.collider)
+                && Vector3.Angle(surface.normal, Vector3.up) <= maxSlopeAngle)
+            {
+                normal = surface.normal;
+            }
+
+            bool walkable = Vector3.Angle(normal, Vector3.up) <= maxSlopeAngle;
+            bool closeEnough = groundDistance <= GroundSkin || (wasGrounded && snapAllowed);
+
+            if (walkable && closeEnough)
+            {
+                isGrounded = true;
+                groundNormal = normal;
+            }
+        }
+
+        if (isGrounded) lastGroundedTime = Time.time;
+
+        if (showGroundCheckDebug)
+            Debug.DrawRay(origin, Vector3.down * castDistance, isGrounded ? Color.green : Color.red, Time.fixedDeltaTime);
+    }
+
+    bool SphereCastIgnoringSelf(Vector3 origin, float radius, float distance, out RaycastHit best)
+    {
+        best = default;
+        int count = Physics.SphereCastNonAlloc(origin, radius, Vector3.down, castBuffer, distance, groundLayer, QueryTriggerInteraction.Ignore);
+        float bestDist = float.MaxValue;
+        bool found = false;
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit h = castBuffer[i];
+            if (IsOwnCollider(h.collider) || h.distance <= 0f) continue;
+            if (h.distance < bestDist) { bestDist = h.distance; best = h; found = true; }
+        }
+        return found;
+    }
+
+    void TrackLanding()
+    {
+        float vy = rb.linearVelocity.y;
+        if (!isGrounded)
+        {
+            minYVelDuringFall = Mathf.Min(minYVelDuringFall, vy);
+            return;
+        }
+
+        if (!wasGrounded)
+        {
+            float impact = -minYVelDuringFall;
+            if (impact > 2f)
+            {
+                pendingLandingSpeed = impact;
+                if (cameraEffects)
+                {
+                    cameraEffects.AddKick(new Vector3(Mathf.Min(impact * 0.3f, 4f), 0f, 0f)); // + X = aşağı bak
+                    if (impact > 8f) cameraEffects.AddShake(Mathf.InverseLerp(8f, 20f, impact) * 0.6f);
+                }
+                OnLanded?.Invoke(impact);
+            }
+
+            if (enableFallDamage && minYVelDuringFall < safeFallSpeed)
+            {
+                float t = Mathf.InverseLerp(safeFallSpeed, lethalFallSpeed, minYVelDuringFall);
+                onFallDamage?.Invoke(Mathf.Lerp(0f, maxFallDamage, t));
+            }
+        }
+        minYVelDuringFall = 0f;
+    }
+    #endregion
+
+    // =====================================================================
+    #region Sprint / Crouch / Breath
+    void HandleSprintStamina()
+    {
+        if (isSprinting && !unlimitedSprint)
+        {
+            sprintRemaining -= Time.deltaTime;
+            if (sprintRemaining <= 0f)
+            {
+                sprintRemaining = 0f;
+                isSprintCooldown = true;
+                sprintCooldownTimer = sprintCooldown;
+            }
+        }
+        else if (enableSprint && !unlimitedSprint)
+        {
+            sprintRemaining = Mathf.Min(sprintRemaining + Time.deltaTime, sprintDuration);
+            if (isSprintCooldown)
+            {
+                sprintCooldownTimer -= Time.deltaTime;
+                if (sprintCooldownTimer <= 0f) isSprintCooldown = false;
+            }
+        }
+
+        if (useSprintBar && sprintBar)
+            sprintBar.transform.localScale = new Vector3(sprintRemaining / Mathf.Max(0.01f, sprintDuration), 1f, 1f);
+
+        if (hideBarWhenFull && sprintBarCG)
+        {
+            bool full = sprintRemaining >= sprintDuration * 0.99f;
+            float target = full && !isSprinting ? 0f : 1f;
+            sprintBarCG.alpha = Mathf.MoveTowards(sprintBarCG.alpha, target, (full ? 3f : 5f) * Time.deltaTime);
+        }
+    }
+
+    void HandleCrouch()
+    {
+        if (!enableCrouch || isControllingBullet) return;
+
+        if (holdToCrouch)
+        {
+            bool held = Input.GetKey(crouchKey);
+            if (held && !isCrouched) SetCrouch(true);
+            else if (!held && isCrouched) TryStandUp();
+        }
+        else if (Input.GetKeyDown(crouchKey))
+        {
+            if (isCrouched) TryStandUp(); else SetCrouch(true);
+        }
+    }
+
+    bool TryStandUp()
+    {
+        // Başının üstü kapalıysa ayağa kalkma (tavana gömülmeyi engeller).
+        GetCapsuleWorld(out Vector3 top, out _, out float radius);
+        float extra = (originalCapsuleHeight - capCollider.height) * Mathf.Abs(transform.lossyScale.y);
+        if (extra > 0.01f &&
+            Physics.SphereCast(top, radius * 0.9f, Vector3.up, out RaycastHit h, extra, groundLayer, QueryTriggerInteraction.Ignore)
+            && !IsOwnCollider(h.collider))
+            return false;
+
+        SetCrouch(false);
+        return true;
+    }
+
+    void SetCrouch(bool crouch)
+    {
+        isCrouched = crouch;
+        float h = crouch ? originalCapsuleHeight * crouchHeightMultiplier : originalCapsuleHeight;
+        // Ayak noktası sabit kalsın diye merkezi aşağı kaydır (eskiden kapsül ortadan küçülüp havada kalıyordu).
+        float centerShift = (originalCapsuleHeight - h) * 0.5f;
+        capCollider.height = h;
+        capCollider.center = originalCapsuleCenter - Vector3.up * centerShift;
+        crouchEyeOffsetTarget = (originalCapsuleHeight - h) * Mathf.Abs(transform.lossyScale.y) * 0.9f;
+    }
+
+    void HandleBreath()
+    {
+        if (!useBreathLimit) { isHoldingBreath = false; return; }
+
+        bool wantsToHoldBreath = isScoped && Input.GetKey(steadyAimKey) && !isControllingBullet;
+
+        if (isHoldingBreath)
+        {
+            if (!wantsToHoldBreath || breathRemaining <= 0f)
+            {
+                isHoldingBreath = false;
+                if (breathRemaining <= 0f) { outOfBreath = true; breathRemaining = 0f; }
+            }
+        }
+        else
+        {
+            if (outOfBreath && breathRemaining > breathDuration * 0.35f) outOfBreath = false;
+            if (!outOfBreath && wantsToHoldBreath && breathRemaining > 0.1f) isHoldingBreath = true;
+        }
+
+        // Nefes gerçek zamanla akar: slow-motion'da nefes tutmak "bedava" olmasın.
+        if (isHoldingBreath) breathRemaining = Mathf.Max(0f, breathRemaining - Time.unscaledDeltaTime);
+        else breathRemaining = Mathf.Min(breathDuration, breathRemaining + Time.unscaledDeltaTime * breathRecovery);
+
+        if (breathBar)
+        {
+            breathBar.fillAmount = breathRemaining / Mathf.Max(0.01f, breathDuration);
+            breathBar.color = outOfBreath ? new Color(1f, 0.35f, 0.3f) : Color.white;
+        }
+
+        if (breathBarCG)
+        {
+            float targetAlpha = (breathRemaining >= breathDuration * 0.99f) ? 0f : 1f;
+            breathBarCG.alpha = Mathf.Lerp(breathBarCG.alpha, targetAlpha, 1f - Mathf.Exp(-5f * Time.unscaledDeltaTime));
+        }
+    }
+    #endregion
+
+    // =====================================================================
+    #region Weapon motion
+    void AutoFindWeapon()
+    {
+        if (weapon) return;
+        if (weaponHolder) { weapon = weaponHolder; return; }
+
+        Transform searchRoot = cameraRoot ? cameraRoot : transform;
+        SniperGunNew gun = searchRoot.GetComponentInChildren<SniperGunNew>(true);
+        if (gun && gun.transform.parent && (!playerCamera || gun.transform.parent != playerCamera.transform))
+            weapon = gun.transform.parent;
+    }
+
+    /// <summary>Silah modelinin geri tepmesi. Kamera tepmesi CameraRecoil'da.</summary>
+    public void RecoilFire()
+    {
+        targetRecoilRotation += new Vector3(
+            -Mathf.Abs(recoilX) * 6f,
+            UnityEngine.Random.Range(-recoilY, recoilY) * 6f,
+            UnityEngine.Random.Range(-recoilZ, recoilZ) * 10f);
+        kickbackTarget += recoilKickback;
+    }
+
+    void UpdateWeaponMotion()
+    {
+        float dt = Time.deltaTime;
+
+        // Geri tepme: hızlı vuruş, yavaş dönüş (kare hızından bağımsız)
+        targetRecoilRotation = Vector3.Lerp(targetRecoilRotation, Vector3.zero, 1f - Mathf.Exp(-returnSpeed * dt));
+        currentRecoilRotation = Vector3.Lerp(currentRecoilRotation, targetRecoilRotation, 1f - Mathf.Exp(-snappiness * dt));
+        kickbackTarget = Mathf.Lerp(kickbackTarget, 0f, 1f - Mathf.Exp(-returnSpeed * 1.5f * dt));
+        kickback = Mathf.Lerp(kickback, kickbackTarget, 1f - Mathf.Exp(-snappiness * 1.5f * dt));
+
+        if (!weapon) return;
+
+        float swayMul = 1f;
+        if (isAiming) swayMul *= zoomSwayReduction;
+        if (isHoldingBreath) swayMul *= breathSwayReduction;
+        if (isSprinting) swayMul *= sprintSwayMultiplier;
+
+        // Mouse sway (silah bakışın biraz gerisinde kalır)
+        Vector2 md = isControllingBullet ? Vector2.zero : rawMouseDelta;
+        Vector2 targetSwayRot = new Vector2(
+            Mathf.Clamp(-md.y * swayAmount * swayMul, -maxSwayAngle, maxSwayAngle),
+            Mathf.Clamp(md.x * swayAmount * swayMul, -maxSwayAngle, maxSwayAngle));
+        Vector3 targetSwayPos = Vector3.ClampMagnitude(new Vector3(-md.x, -md.y, 0f) * swayPositionAmount * swayMul, 0.03f);
+
+        float k = 1f - Mathf.Exp(-swaySmooth * dt);
+        weaponSwayRot = Vector2.Lerp(weaponSwayRot, targetSwayRot, k);
+        weaponSwayPos = Vector3.Lerp(weaponSwayPos, targetSwayPos, k);
+
+        // Yürüme bob'u
+        float bobAmp = bobBlend * (isAiming ? 0.2f : 1f) * (isSprinting ? 1.6f : 1f);
+        Vector3 bobPos = new Vector3(
+            Mathf.Sin(bobTimer) * weaponBobAmount.x,
+            -Mathf.Abs(Mathf.Cos(bobTimer)) * weaponBobAmount.y,
+            0f) * bobAmp;
+
+        // Koşu pozu + havadayken hafif aşağı + iniş yaylanması
+        bool sprintPose = isSprinting && !isAiming;
+        Vector3 poseRotTarget = sprintPose ? sprintPoseRotation : Vector3.zero;
+        Vector3 posePosTarget = sprintPose ? sprintPosePosition : Vector3.zero;
+        if (!isGrounded && !isControllingBullet) posePosTarget += new Vector3(0f, -0.015f, 0f);
+        posePosTarget += new Vector3(0f, landingOffset * 0.15f, 0f);
+        float pk = 1f - Mathf.Exp(-weaponPoseSmooth * dt);
+        weaponPoseRot = Vector3.Lerp(weaponPoseRot, poseRotTarget, pk);
+        weaponPosePos = Vector3.Lerp(weaponPosePos, posePosTarget, pk);
+
+        // Yana yürürken silah yatışı
+        float strafeRoll = -inputH * 2.5f * (isAiming ? 0.2f : 1f);
+
+        weapon.localPosition = weaponOriginalPos + weaponSwayPos + bobPos + weaponPosePos + new Vector3(0f, 0f, -kickback);
+        weapon.localRotation = weaponOriginalRot
+            * Quaternion.Euler(weaponPoseRot)
+            * Quaternion.Euler(weaponSwayRot.x, weaponSwayRot.y, strafeRoll + weaponSwayRot.y * 0.5f)
+            * Quaternion.Euler(currentRecoilRotation);
+    }
+    #endregion
+
+    // =====================================================================
+    #region Bullet camera
+    /// <summary>Mermi kamerası açılınca/kapanınca çağrılır.</summary>
+    public void ToggleBulletControl(bool state)
+    {
+        isControllingBullet = state;
+
+        if (playerCamera) playerCamera.enabled = !state;
+        if (crosshairImage) crosshairImage.enabled = !state && crosshair;
+
+        rawMouseDelta = Vector2.zero;
+        smoothedLook = Vector2.zero;
+        inputH = inputV = 0f;
+    }
+    #endregion
+
+    // =====================================================================
+    #region Helpers
+    void EnsureFrictionlessMaterial()
+    {
+        // Sürtünmeli kapsül duvara/basamağa sürtünüp takılır. Hareketi zaten kod yönettiği için sürtünmeyi sıfırlıyoruz.
+        PhysicsMaterial mat = capCollider.sharedMaterial;
+        if (mat && mat.dynamicFriction <= 0.001f && mat.staticFriction <= 0.001f) return;
+
+        capCollider.material = new PhysicsMaterial("PlayerNoFriction")
+        {
+            dynamicFriction = 0f,
+            staticFriction = 0f,
+            bounciness = 0f,
+            frictionCombine = PhysicsMaterialCombine.Minimum,
+            bounceCombine = PhysicsMaterialCombine.Minimum
+        };
+    }
+
+    void RefreshOwnColliders()
+    {
+        var list = new List<Collider>(GetComponentsInChildren<Collider>(true));
+        if (cameraDetached && cameraRoot) list.AddRange(cameraRoot.GetComponentsInChildren<Collider>(true));
+        ownColliders = list.ToArray();
+    }
+
+    bool IsOwnCollider(Collider c)
+    {
+        if (!c) return false;
+        if (c == capCollider) return true;
+        for (int i = 0; i < ownColliders.Length; i++) if (ownColliders[i] == c) return true;
+        return false;
+    }
+
+    float CapsuleWorldHeight() => capCollider.height * Mathf.Abs(transform.lossyScale.y);
+
+    /// <summary>Kapsülün dünya uzayındaki üst/alt küre merkezleri ve yarıçapı.</summary>
+    void GetCapsuleWorld(out Vector3 top, out Vector3 bottom, out float radius)
+    {
+        Vector3 s = transform.lossyScale;
+        radius = capCollider.radius * Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.z));
+        float half = Mathf.Max(capCollider.height * Mathf.Abs(s.y) * 0.5f, radius);
+        Vector3 center = rb.position + rb.rotation * Vector3.Scale(capCollider.center, s);
+        top = center + Vector3.up * (half - radius);
+        bottom = center - Vector3.up * (half - radius);
     }
     #endregion
 }

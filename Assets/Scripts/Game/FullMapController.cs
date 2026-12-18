@@ -143,7 +143,7 @@ public class FullMapController : MonoBehaviour /*, IPointerClickHandler*/
             Debug.Log($"Harita durumu: {mapOpen}");
             if (mapOpen)//Harita açýlýnca palyer hareketi kamera hareketi vb. durur
             {
-                Time.timeScale = 0f; // Zamaný dondur (Düþmanlar hareket edemez)
+                GameTime.SetPaused(true); // Zamaný dondur (Düþmanlar hareket edemez)
 
                 playerController.playerCanMove = false;
                 playerController.cameraCanMove = false;
@@ -153,7 +153,7 @@ public class FullMapController : MonoBehaviour /*, IPointerClickHandler*/
             }
             else
             {
-                Time.timeScale = 1f; // Zamaný dondur (Düþmanlar hareket edemez)
+                GameTime.SetPaused(false); // Zamaný dondur (Düþmanlar hareket edemez)
 
                 playerController.playerCanMove = true;
                 playerController.cameraCanMove = true;

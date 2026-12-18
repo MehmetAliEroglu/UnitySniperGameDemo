@@ -1,20 +1,20 @@
-﻿using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine;
 
+/// <summary>
+/// Keskin nişancı tüfeği:
+/// - Sağ tık: silah göze gelir (ADS), sonra dürbün açılır (klasik sniper geçişi)
+/// - Sol tık: ateş (mermi kamerası açıksa sinematik başlar)
+/// - Dürbündeyken F (slowMotionScopeKey): odaklanma / zaman yavaşlar
+/// FOV ve hassasiyet artık FixedControllerPro'ya bildiriliyor; iki script birbirini ezmiyor.
+/// </summary>
 public class SniperGunNew : MonoBehaviour
 {
     [Header("---- GELİŞMİŞ HEDEFLEME ----")]
     [Tooltip("Silahın hiyerarşisi içinde, dürbünün tam arkasına koyduğun boş obje.")]
     public Transform sightPoint;
+    [Tooltip("Aim alındığında dürbünün gözden ne kadar uzakta duracağı.")]
+    public float scopedDistance = 0.05f;
 
-    [Tooltip("Aim alındığında silahın kameradan ne kadar uzakta duracağı.")]
-    public float scopedDistance = 0.05f; // Göz ile dürbün arasındaki mesafe
-
-    // Eski manuel vektörleri siliyoruz, yerine dinamik hesaplama geliyor
-    private Vector3 calculatedScopedPosition;
-    private Vector3 hipPosition; // Kalça (Normal) pozisyonu
-
-    // ... (Diğer değişkenlerin aynen kalıyor) ...
     [Header("UI References")]
     public CrosshairController crosshairScript;
 
@@ -29,12 +29,18 @@ public class SniperGunNew : MonoBehaviour
     [SerializeField] GameObject scopeOverlay;
     [SerializeField] GameObject vignetteOverlay;
 
-    [Header("Sniper Focus")]
-    public KeyCode slowMotionScopeKey;
+    [Header("Sniper Focus (yavaş çekim)")]
+    public KeyCode slowMotionScopeKey = KeyCode.F;
     public float slowMotionFactor = 0.3f;
+    [Tooltip("Odaklanmaya giriş/çıkış hızı.")]
+    public float focusBlendSpeed = 5f;
 
     [Header("Recoil Link")]
     public CameraRecoil cameraRecoilScript;
+
+    [Header("Bullet Camera")]
+    [Tooltip("Boşsa otomatik oluşturulur. B tuşu ile mod değiştirilir.")]
+    public BulletCamera bulletCamera;
 
     [Header("Gun Settings")]
     [SerializeField] GameObject bulletHolePrefab;
@@ -43,189 +49,214 @@ public class SniperGunNew : MonoBehaviour
     [SerializeField] float bulletSpeed = 200f;
     [SerializeField] float fireCooldown = 0.8f;
     [SerializeField] LayerMask hitMask = ~0;
+    [Tooltip("Ateş anında FOV'a verilen anlık darbe (derece).")]
+    [SerializeField] float fireFovKick = 2.5f;
+    [Tooltip("Ateş anında kamera sarsıntısı (0-1).")]
+    [SerializeField] float fireShake = 0.35f;
 
     [Header("Scope Settings")]
     [SerializeField] float zoomFOV = 20f;
+    [Tooltip("(Eski ayar, FOV hızı artık controller'da: scopeFovSpeed)")]
     [SerializeField] float zoomSpeed = 10f;
     [SerializeField] float scopedSensitivity = 0.3f;
     [SerializeField] bool hideGunWhenScoped = true;
     [SerializeField] Renderer[] gunRenderers;
-    [SerializeField] float scopeTransitionTime = 15f; // Hız faktörü
+    [Tooltip("Silahın kalçadan göze gelme süresi (saniye).")]
+    [SerializeField] float adsTime = 0.18f;
+    [Tooltip("Silah göze bu oranda yaklaşınca dürbün açılır.")]
+    [Range(0.5f, 1f)] [SerializeField] float scopeInThreshold = 0.9f;
 
-    float normalFOV;
-    float normalSensitivity;
-    float nextFireTime = 0f;
-    bool isScoped = false;
+    float nextFireTime;
+    float aimProgress;
+    bool aimInput, isScoped;
+    float focusScale = 1f;
+    bool focusRequested;
+    Vector3 hipPosition;
+    Vector3 calculatedScopedPosition;
+
+    const int IgnoreRaycastLayerMask = 1 << 2;
+    readonly RaycastHit[] aimHits = new RaycastHit[16];
+
+    public bool IsScoped => isScoped;
 
     void Start()
     {
-        // ... (Hata kontrollerin aynı) ...
-        if (!playerCamera) Debug.LogError("PlayerCamera eksik!");
+        if (!playerCamera) Debug.LogError("[SniperGunNew] PlayerCamera eksik!", this);
 
-        normalFOV = playerCamera.fieldOfView;
-        if (fpsController != null) normalSensitivity = fpsController.mouseSensitivity;
-
-        // BAŞLANGIÇ POZİSYONUNU "HIP" (KALÇA) OLARAK KAYDET
-        // Not: Bu scripti eklediğin obje, WeaponHolder'ın altında olmalı.
+        // Başlangıç pozisyonu "hip" (kalça) pozu.
         hipPosition = transform.localPosition;
 
         if (hideGunWhenScoped && (gunRenderers == null || gunRenderers.Length == 0))
             gunRenderers = GetComponentsInChildren<Renderer>();
+
+        if (!bulletCamera) bulletCamera = BulletCamera.GetOrCreate();
+    }
+
+    void OnDisable()
+    {
+        ReleaseFocus(true);
     }
 
     void Update()
     {
-        if (Time.timeScale == 0f) return;
+        if (Time.timeScale == 0f || GameTime.Paused) return;
 
-        // Ateşleme
-        if (Input.GetMouseButtonDown(0) && Time.time >= nextFireTime)
+        bool cinematic = (fpsController && fpsController.isControllingBullet) || (bulletCamera && bulletCamera.IsActive);
+        float dtU = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+
+        // --- Nişan ---
+        aimInput = !cinematic && Input.GetMouseButton(1);
+        aimProgress = Mathf.MoveTowards(aimProgress, aimInput ? 1f : 0f, dtU / Mathf.Max(0.01f, adsTime));
+        isScoped = aimInput && aimProgress >= scopeInThreshold;
+
+        CalculateScopePosition();
+        HandleGunMovement();
+        HandleScopeVisuals(cinematic);
+        HandleFocus(dtU);
+
+        // --- Ateş ---
+        if (!cinematic && Input.GetMouseButtonDown(0) && Time.time >= nextFireTime)
         {
             nextFireTime = Time.time + fireCooldown;
             Fire();
-            if (fpsController != null) fpsController.RecoilFire();
-            if (cameraRecoilScript != null) cameraRecoilScript.FireRecoil();
         }
-
-        // Scope Girdisi
-        isScoped = Input.GetMouseButton(1);
-
-        // Dinamik Pozisyon Hesaplama (Scope açılacağı zaman nereye gideceğini hesapla)
-        CalculateScopePosition();
-
-        HandleScopeVisuals(); // UI, FOV vb.
-        HandleGunMovement();  // Pozisyon değişimi (En önemlisi burası)
-        HandleFocus();        // Slow motion
-        HandleGunVisibility();
     }
 
-    // ✅ YENİ: Otomatik Pozisyon Hesaplayıcı
+    // ------------------------------------------------------------------
     void CalculateScopePosition()
     {
-        if (sightPoint == null) return;
+        if (sightPoint == null || playerCamera == null)
+        {
+            calculatedScopedPosition = hipPosition;
+            return;
+        }
 
-        // Matematik: Silahın local pozisyonu ne olmalı ki, SightPoint tam (0,0,0)'a (Kamera merkezine) gelsin?
-        // Cevap: SightPoint'in silaha göre local pozisyonunun tersini alırız.
-        // Ayrıca Z ekseninde biraz öne iteriz ki kameranın içine girmesin.
-
-        Vector3 offset = transform.InverseTransformPoint(sightPoint.position);
-        calculatedScopedPosition = -offset + (Vector3.forward * scopedDistance);
-
-        // Rotasyonu sıfırla ki dürbün düz dursun (veya ince ayar yap)
-        // Eğer silahın yamuk duruyorsa buraya Quaternion hesaplaması da eklenir.
+        // Dürbün noktası tam göz hizasına gelsin diye gereken lokal konumu hesapla.
+        Transform camT = playerCamera.transform;
+        Vector3 target = camT.position + camT.forward * scopedDistance;
+        Vector3 offset = target - sightPoint.position;
+        Transform parent = transform.parent;
+        calculatedScopedPosition = transform.localPosition
+            + (parent != null ? parent.InverseTransformVector(offset) : offset);
     }
 
     void HandleGunMovement()
     {
-        Vector3 targetPos = isScoped ? calculatedScopedPosition : hipPosition;
-
-        // Quaternion hedefi (Şimdilik Aim'de rotasyonu sıfırlıyoruz, hip'te normal duruyor)
-        Quaternion targetRot = isScoped ? Quaternion.identity : Quaternion.Euler(Vector3.zero); // Başlangıç rotasyonunu da saklayabilirsin
-
-        // Smooth Geçiş (Lerp)
-        transform.localPosition = Vector3.Lerp(transform.localPosition, targetPos, Time.deltaTime * scopeTransitionTime);
-
-        // Rotasyon Aim alındığında düzelmeli
-        // transform.localRotation = Quaternion.Slerp(transform.localRotation, targetRot, Time.deltaTime * scopeTransitionTime);
+        // Ease-in-out: silah ağırlıklı hissettirir
+        float t = aimProgress * aimProgress * (3f - 2f * aimProgress);
+        transform.localPosition = Vector3.Lerp(hipPosition, calculatedScopedPosition, t);
     }
 
-    void HandleScopeVisuals()
+    void HandleScopeVisuals(bool cinematic)
     {
-        // UI
-        if (scopeOverlay) scopeOverlay.SetActive(isScoped);
-        if (vignetteOverlay) vignetteOverlay.SetActive(isScoped);
-        if (crosshairScript) crosshairScript.SetVisibility(!isScoped);
+        if (scopeOverlay && scopeOverlay.activeSelf != isScoped) scopeOverlay.SetActive(isScoped);
+        if (vignetteOverlay && vignetteOverlay.activeSelf != isScoped) vignetteOverlay.SetActive(isScoped);
+        if (crosshairScript) crosshairScript.SetVisibility(!aimInput && !cinematic);
 
-        // FOV
-        float targetFOV = isScoped ? zoomFOV : normalFOV;
-        playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, targetFOV, Time.deltaTime * zoomSpeed);
+        if (hideGunWhenScoped && gunRenderers != null)
+        {
+            foreach (Renderer r in gunRenderers)
+                if (r && r.enabled == isScoped) r.enabled = !isScoped;
+        }
 
-        // Mouse Sensitivity
         if (fpsController)
         {
-            fpsController.mouseSensitivity = isScoped ? normalSensitivity * scopedSensitivity : normalSensitivity;
+            fpsController.SetAimState(aimInput, isScoped, zoomFOV, scopedSensitivity);
+        }
+        else if (playerCamera)
+        {
+            // Controller yoksa FOV'u burada yönet
+            float targetFOV = isScoped ? zoomFOV : 60f;
+            playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, targetFOV, 1f - Mathf.Exp(-zoomSpeed * Time.unscaledDeltaTime));
         }
     }
 
-    // ... (Fire, HandleFocus, HandleGunVisibility fonksiyonların aynen kalıyor) ...
-    // Sadece Fire() fonksiyonunu aşağıya tekrar ekliyorum çünkü referans olsun:
-
-    void HandleFocus()
+    void HandleFocus(float dtU)
     {
-        // Eğer dürbün açıksa VE Shift'e basılıyorsa
-        if (isScoped && Input.GetKey(slowMotionScopeKey))
+        bool wantFocus = isScoped && Input.GetKey(slowMotionScopeKey);
+        float target = wantFocus ? Mathf.Clamp(slowMotionFactor, 0.05f, 1f) : 1f;
+        focusScale = Mathf.MoveTowards(focusScale, target, dtU * focusBlendSpeed);
+
+        if (focusScale < 0.999f)
         {
-            // Zamanı yavaşlat
-            Time.timeScale = slowMotionFactor;
-            // Fizik motorunu da yavaşlat (Yoksa titreme olur)
-            Time.fixedDeltaTime = 0.02f * Time.timeScale;
+            GameTime.Request(this, focusScale);
+            focusRequested = true;
         }
-        else
-        {
-            // Bırakınca (veya dürbün kapanınca) normal hıza dön
-            // SADECE oyun duraklatılmamışsa 1 yap (Harita çakışmasını önlemek için)
-            if (Time.timeScale != 0f)
-            {
-                Time.timeScale = 1f;
-                Time.fixedDeltaTime = 0.02f;
-            }
-        }
+        else ReleaseFocus(false);
     }
 
-    void HandleGunVisibility()
+    void ReleaseFocus(bool resetScale)
     {
-        if (!hideGunWhenScoped || gunRenderers == null) return;
-
-        // ✅ Smooth fade yerine instant gizleme/gösterme
-        foreach (Renderer renderer in gunRenderers)
-        {
-            if (renderer != null)
-            {
-                renderer.enabled = !isScoped;
-            }
-        }
+        if (resetScale) focusScale = 1f;
+        if (!focusRequested) return;
+        GameTime.Release(this);
+        focusRequested = false;
     }
 
+    // ------------------------------------------------------------------
     void Fire()
     {
         if (shootSfx) shootSfx.Play();
         if (muzzleFlash) muzzleFlash.Play();
 
-        if (bulletPrefab != null && muzzlePoint != null)
+        if (bulletPrefab != null && muzzlePoint != null && playerCamera != null)
         {
-            GameObject bullet = Instantiate(bulletPrefab, muzzlePoint.position, muzzlePoint.rotation);
-            Collider playerCol = fpsController.GetComponent<Collider>();
-            Collider bulletCol = bullet.GetComponent<Collider>();
-            if (playerCol && bulletCol) Physics.IgnoreCollision(playerCol, bulletCol);
+            // Nişangâhın (ekran ortası) vurduğu noktayı bul; mermi namludan oraya gider.
+            int mask = hitMask & ~IgnoreRaycastLayerMask;
+            Ray ray = new Ray(playerCamera.transform.position, playerCamera.transform.forward);
+            bool didHit = RaycastIgnoringPlayer(ray, range, mask, out RaycastHit hit);
+            Vector3 targetPoint = didHit ? hit.point : ray.GetPoint(range);
+            Vector3 direction = (targetPoint - muzzlePoint.position).normalized;
+            if (Vector3.Dot(direction, ray.direction) < 0.5f) direction = ray.direction; // hedef namlunun arkasındaysa
 
-            Rigidbody rb = bullet.GetComponent<Rigidbody>();
-            if (rb != null)
-            {
-                // Paralaks Düzeltmesi (Kamera ortasına git)
-                Ray ray = playerCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0));
-                ray.origin = playerCamera.transform.position + playerCamera.transform.forward * 0.5f;
+            GameObject go = Instantiate(bulletPrefab, muzzlePoint.position, Quaternion.LookRotation(direction));
+            Bullet bullet = go.GetComponent<Bullet>();
+            if (!bullet) bullet = go.AddComponent<Bullet>();
+            bullet.Initialize(damage, range, impactVFX, bulletHolePrefab, mask);
+            bullet.Launch(direction * bulletSpeed, fpsController ? fpsController.OwnColliders : null);
 
-                Vector3 targetPoint = Physics.Raycast(ray, out RaycastHit hit, range, hitMask) ? hit.point : ray.GetPoint(range);
-                Vector3 direction = (targetPoint - muzzlePoint.position).normalized;
-
-                rb.linearVelocity = direction * bulletSpeed;
-                bullet.transform.forward = direction;
-            }
-
-            Bullet bulletScript = bullet.GetComponent<Bullet>();
-            if (bulletScript) bulletScript.Initialize(damage, range, impactVFX, bulletHolePrefab, hitMask);
+            float distance = didHit ? hit.distance : range;
+            if (bulletCamera && bulletCamera.ShouldTrigger(didHit, hit, distance))
+                bulletCamera.Begin(bullet, fpsController, playerCamera, distance);
         }
 
+        // Geri bildirim: tepme, sarsıntı, FOV darbesi, crosshair
         if (crosshairScript) crosshairScript.FireExpand();
+        if (fpsController)
+        {
+            fpsController.RecoilFire();
+            fpsController.AddFovKick(isScoped ? fireFovKick * 0.4f : fireFovKick);
+        }
+        if (cameraRecoilScript)
+        {
+            cameraRecoilScript.FireRecoil();
+            cameraRecoilScript.AddShake(fireShake);
+        }
     }
 
-    // Helper: SightPoint'i görmek için
+    bool RaycastIgnoringPlayer(Ray ray, float maxDistance, int mask, out RaycastHit best)
+    {
+        best = default;
+        int count = Physics.RaycastNonAlloc(ray, aimHits, maxDistance, mask, QueryTriggerInteraction.Ignore);
+        Collider[] own = fpsController ? fpsController.OwnColliders : null;
+        float bestDist = float.MaxValue;
+        bool found = false;
+
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit h = aimHits[i];
+            if (own != null && System.Array.IndexOf(own, h.collider) >= 0) continue;
+            if (h.collider.transform.IsChildOf(transform)) continue;
+            if (h.distance < bestDist) { bestDist = h.distance; best = h; found = true; }
+        }
+        return found;
+    }
+
     void OnDrawGizmos()
     {
-        if (sightPoint)
-        {
-            Gizmos.color = Color.cyan;
-            Gizmos.DrawWireSphere(sightPoint.position, 0.02f);
-            Gizmos.DrawLine(sightPoint.position, sightPoint.position + sightPoint.forward * 0.5f);
-        }
+        if (!sightPoint) return;
+        Gizmos.color = Color.cyan;
+        Gizmos.DrawWireSphere(sightPoint.position, 0.02f);
+        Gizmos.DrawLine(sightPoint.position, sightPoint.position + sightPoint.forward * 0.5f);
     }
 }
