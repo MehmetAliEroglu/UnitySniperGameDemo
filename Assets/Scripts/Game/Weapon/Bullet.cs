@@ -1,140 +1,269 @@
+using System;
 using UnityEngine;
 
+/// <summary>Merminin Ã§arpma bilgisi (mermi kamerasÄ± ve efektler iÃ§in).</summary>
+public struct BulletImpact
+{
+    public Vector3 point;
+    public Vector3 normal;
+    public Vector3 direction;
+    public Collider collider;
+    public bool isEnemy;
+    public bool killed;
+    public bool headshot;
+}
+
+/// <summary>
+/// Raycast tabanlÄ± mermi. Fizik motoruna gÃ¼venmez: her karede Ã¶nceki konumdan yeni konuma
+/// SphereCast atar. BÃ¶ylece 200+ m/s hÄ±zda ve Ã§ok yavaÅŸ slow-motion'da bile duvardan geÃ§mez,
+/// hareketi tamamen akÄ±cÄ±dÄ±r (mermi kamerasÄ± titremeden takip edebilir).
+/// </summary>
 public class Bullet : MonoBehaviour
 {
-    private float damage;
-    private float range;
-    private GameObject impactVFX;
-    private GameObject bulletHolePrefab;
-    private LayerMask hitMask;
+    [Header("Balistik")]
+    [Tooltip("Ekstra yerÃ§ekimi dÃ¼ÅŸÃ¼ÅŸÃ¼ (m/sÂ²). 0 = dÃ¼mdÃ¼z uÃ§ar (niÅŸan birebir tutar).")]
+    public float gravity = 0f;
+    [Tooltip("Ã‡arpÄ±ÅŸma yarÄ±Ã§apÄ± (metre).")]
+    public float radius = 0.015f;
+    public float lifeTime = 5f;
+    public float headshotMultiplier = 2f;
+    [Tooltip("Vurulan rigidbody'lere uygulanan itme.")]
+    public float impactForce = 15f;
 
+    [Header("Ä°z (Tracer)")]
+    public bool addTracer = true;
+    public Material tracerMaterial;
+    public float tracerWidth = 0.015f;
+    public float tracerTime = 0.15f;
+    public Color tracerColor = new Color(1f, 0.9f, 0.7f, 0.7f);
+
+    /// <summary>Bir ÅŸeye Ã§arpÄ±nca tetiklenir.</summary>
+    public event Action<Bullet, BulletImpact> Impacted;
+    /// <summary>HiÃ§bir ÅŸeye Ã§arpmadan menzil/Ã¶mÃ¼r bitince tetiklenir.</summary>
+    public event Action<Bullet> Expired;
+
+    public Vector3 Velocity { get => velocity; set => velocity = value; }
+    public float Traveled => traveled;
+    public bool HasFinished => finished;
+    public int HitMask => hitMask;
+    public BulletImpact LastImpact { get; private set; }
+
+    float damage = 100f;
+    float range = 1000f;
+    GameObject impactVFX;
+    GameObject bulletHolePrefab;
+    int hitMask = ~0;
+
+    Vector3 velocity;
+    float traveled, age;
+    bool launched, finished;
+    Collider[] ignored = Array.Empty<Collider>();
+    readonly RaycastHit[] hits = new RaycastHit[16];
+    TrailRenderer tracer;
+
+    const int IgnoreRaycastLayerMask = 1 << 2;
+    static Material sharedTracerMaterial;
+
+    void Awake()
+    {
+        // Prefabdaki fizik bileÅŸenleri artÄ±k sadece gÃ¶rsel; hareketi bu script yÃ¶netir.
+        if (TryGetComponent(out Rigidbody rb))
+        {
+            rb.isKinematic = true;
+            rb.detectCollisions = false;
+            rb.interpolation = RigidbodyInterpolation.None;
+        }
+        foreach (Collider c in GetComponentsInChildren<Collider>()) c.enabled = false;
+
+        // Prefab iÃ§inde kamera kalmÄ±ÅŸsa kapat: her mermi fazladan bir render maliyeti Ã§Ä±karmasÄ±n.
+        // (Sinematik kamera artÄ±k BulletCamera tarafÄ±ndan yÃ¶netiliyor.)
+        foreach (Camera cam in GetComponentsInChildren<Camera>(true)) cam.enabled = false;
+        foreach (AudioListener al in GetComponentsInChildren<AudioListener>(true)) al.enabled = false;
+
+        if (addTracer) SetupTracer();
+    }
+
+    /// <summary>Eski API ile uyumlu: hasar ve efekt ayarlarÄ±.</summary>
     public void Initialize(float _damage, float _range, GameObject _impactVFX, GameObject _holePrefab, LayerMask _mask)
     {
         damage = _damage;
         range = _range;
         impactVFX = _impactVFX;
         bulletHolePrefab = _holePrefab;
-        hitMask = _mask;
-
-        Destroy(gameObject, 5f);
+        hitMask = _mask & ~IgnoreRaycastLayerMask;
     }
-    private void OnCollisionEnter(Collision collision)
+
+    /// <summary>Mermiyi verilen hÄ±zla fÄ±rlatÄ±r. ignore: atÄ±cÄ±nÄ±n kendi collider'larÄ±.</summary>
+    public void Launch(Vector3 initialVelocity, Collider[] ignore = null)
     {
-        // Vurulan noktanýn detaylarý
-        ContactPoint contact = collision.contacts[0];
+        velocity = initialVelocity;
+        ignored = ignore ?? Array.Empty<Collider>();
+        launched = true;
+        if (velocity.sqrMagnitude > 0.0001f) transform.rotation = Quaternion.LookRotation(velocity);
+    }
 
-        // --- HASAR MANTIÐI ---
+    void Update()
+    {
+        if (!launched || finished) return;
 
-        // 1. Çarptýðýmýz objenin (veya babasýnýn) caný var mý?
-        // (EnemyHealth veya senin kullandýðýn AI scripti neyse onu yaz)
-        EnemyHealth enemy = collision.gameObject.GetComponentInParent<EnemyHealth>();
+        float dt = Time.deltaTime;
+        if (dt <= 0f) return;
+        age += dt;
 
-        if (enemy != null)
+        velocity += Vector3.down * gravity * dt;
+        Vector3 step = velocity * dt;
+        float distance = step.magnitude;
+
+        if (distance > 0f)
         {
-            float finalDamage = damage;
-
-            // 2. KONTROL: Çarptýðýmýz parçanýn etiketi "Head" mi?
-            if (collision.collider.CompareTag("Head"))
+            Vector3 dir = step / distance;
+            if (Sweep(transform.position, dir, distance, out RaycastHit hit))
             {
-                finalDamage = damage * 2; // Kafa ise 2 kat hasar!
-                Debug.Log("Kafadan Vuruþ! (Headshot)");
-            }
-            else
-            {
-                Debug.Log("Vücut Vuruþu");
+                traveled += hit.distance;
+                transform.position = hit.point;
+                HandleHit(hit, dir);
+                return;
             }
 
-            // Hasarý ver ve mermiyi yok et
-            enemy.TakeDamage(finalDamage);
-            Destroy(gameObject);
-            return; // ?? DUR! Aþaðýdaki mermi izi kodunu çalýþtýrma.
+            transform.position += step;
+            transform.rotation = Quaternion.LookRotation(dir);
+            traveled += distance;
         }
 
-        // --- DUVAR / ZEMÝN MANTIÐI ---
+        if (traveled >= range || age >= lifeTime) Expire();
+    }
 
-        if (bulletHolePrefab != null)
+    bool Sweep(Vector3 origin, Vector3 dir, float distance, out RaycastHit best)
+    {
+        best = default;
+        int count = Physics.SphereCastNonAlloc(origin, radius, dir, hits, distance, hitMask, QueryTriggerInteraction.Ignore);
+        float bestDist = float.MaxValue;
+        bool found = false;
+
+        for (int i = 0; i < count; i++)
         {
-            GameObject hole = Instantiate(bulletHolePrefab, contact.point + (contact.normal * 0.01f), Quaternion.LookRotation(contact.normal));
-            hole.transform.SetParent(collision.transform);
+            RaycastHit h = hits[i];
+            if (IsIgnored(h.collider)) continue;
+
+            // BaÅŸlangÄ±Ã§ta zaten iÃ§ iÃ§eyse SphereCast noktayÄ± vermez; mermi konumunu kullan.
+            if (h.distance <= 0f)
+            {
+                h.point = origin;
+                h.normal = -dir;
+            }
+
+            if (h.distance < bestDist)
+            {
+                bestDist = h.distance;
+                best = h;
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    bool IsIgnored(Collider c)
+    {
+        for (int i = 0; i < ignored.Length; i++) if (ignored[i] == c) return true;
+        return false;
+    }
+
+    void HandleHit(RaycastHit hit, Vector3 dir)
+    {
+        finished = true;
+
+        var impact = new BulletImpact
+        {
+            point = hit.point,
+            normal = hit.normal,
+            direction = dir,
+            collider = hit.collider
+        };
+
+        float finalDamage = damage;
+        if (hit.collider.CompareTag("Head"))
+        {
+            finalDamage *= headshotMultiplier;
+            impact.headshot = true;
+        }
+
+        EnemyHealth enemy = hit.collider.GetComponentInParent<EnemyHealth>();
+        if (enemy != null)
+        {
+            impact.isEnemy = true;
+            bool wasAlive = !enemy.IsDead;
+            enemy.TakeDamage(finalDamage, hit.point, dir);
+            impact.killed = wasAlive && enemy.IsDead;
+            Debug.Log(impact.headshot ? "Kafadan vuruÅŸ! (Headshot)" : "VÃ¼cut vuruÅŸu");
+        }
+        else
+        {
+            IDamageable damageable = hit.collider.GetComponentInParent<IDamageable>();
+            if (damageable != null) damageable.TakeDamage(finalDamage);
+        }
+
+        // Fiziksel objeleri it (Ã¶len dÃ¼ÅŸman zaten kendi itmesini aldÄ±)
+        Rigidbody body = hit.rigidbody;
+        if (body && !body.isKinematic && enemy == null)
+            body.AddForceAtPosition(dir * impactForce, hit.point, ForceMode.Impulse);
+
+        if (!impact.isEnemy && bulletHolePrefab != null)
+        {
+            GameObject hole = Instantiate(bulletHolePrefab, hit.point + hit.normal * 0.01f, Quaternion.LookRotation(hit.normal));
+            hole.transform.SetParent(hit.collider.transform, true);
             Destroy(hole, 10f);
         }
 
         if (impactVFX != null)
-        {
-            Instantiate(impactVFX, contact.point, Quaternion.LookRotation(contact.normal));
-        }
+            Destroy(Instantiate(impactVFX, hit.point, Quaternion.LookRotation(hit.normal)), 5f);
 
-        Destroy(gameObject);
+        LastImpact = impact;
+        Impacted?.Invoke(this, impact);
+        FinishVisuals();
     }
-    /*
-    private void OnCollisionEnter(Collision collision)
+
+    void Expire()
     {
-        ContactPoint contact = collision.contacts[0];
-
-        // --- 1. ÖNCE: Çarptýðýmýz þey bir Düþman mý? ---
-        // Çarptýðýmýz objede (veya babasýnda) EnemyHealth scripti var mý diye bakýyoruz.
-        EnemyHealth enemy = collision.gameObject.GetComponent<EnemyHealth>();
-        if (enemy == null) enemy = collision.gameObject.GetComponentInParent<EnemyHealth>(); // Bazen collider çocuðundadýr
-
-        if (enemy != null)
-        {
-            // A) DÜÞMAN ÝSE:
-            enemy.TakeDamage(damage); // Canýný azalt
-
-            // Kan efekti eklenebilir (Elinde varsa):
-            // Instantiate(bloodEffect, contact.point, Quaternion.LookRotation(contact.normal));
-
-            Destroy(gameObject); // Mermiyi yok et
-            return; // ?? BURADA DUR! Aþaðýdaki bullet hole kodunu çalýþtýrma.
-        }
-
-        // --- 2. DEÐÝLSE: Duvardýr (Mermi Ýzi Yap) ---
-
-        if (bulletHolePrefab != null)
-        {
-            GameObject hole = Instantiate(bulletHolePrefab, contact.point + (contact.normal * 0.01f), Quaternion.LookRotation(contact.normal));
-            hole.transform.SetParent(collision.transform);
-            Destroy(hole, 10f);
-        }
-
-        if (impactVFX != null)
-        {
-            Instantiate(impactVFX, contact.point, Quaternion.LookRotation(contact.normal));
-        }
-
-        Destroy(gameObject);
+        finished = true;
+        Expired?.Invoke(this);
+        FinishVisuals();
     }
-    */
+
+    void FinishVisuals()
+    {
+        // Modeli gizle, iz sÃ¶nerek kaybolsun.
+        foreach (Renderer r in GetComponentsInChildren<Renderer>())
+            if (!(r is TrailRenderer)) r.enabled = false;
+        if (tracer) tracer.emitting = false;
+        Destroy(gameObject, tracer ? tracerTime + 0.1f : 0f);
+    }
+
+    void SetupTracer()
+    {
+        tracer = GetComponentInChildren<TrailRenderer>();
+        if (tracer) return;
+
+        Material mat = tracerMaterial ? tracerMaterial : GetDefaultTracerMaterial();
+        if (!mat) return;
+
+        tracer = gameObject.AddComponent<TrailRenderer>();
+        tracer.sharedMaterial = mat;
+        tracer.time = tracerTime;
+        tracer.minVertexDistance = 0.05f;
+        tracer.widthCurve = new AnimationCurve(new Keyframe(0f, tracerWidth), new Keyframe(1f, 0f));
+        tracer.startColor = tracerColor;
+        tracer.endColor = new Color(tracerColor.r, tracerColor.g, tracerColor.b, 0f);
+        tracer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        tracer.receiveShadows = false;
+    }
+
+    static Material GetDefaultTracerMaterial()
+    {
+        if (sharedTracerMaterial) return sharedTracerMaterial;
+        Shader shader = Shader.Find("Sprites/Default");
+        if (!shader) shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (!shader) return null;
+        sharedTracerMaterial = new Material(shader) { name = "BulletTracer (runtime)" };
+        return sharedTracerMaterial;
+    }
 }
-/*
-void OnCollisionEnter(Collision col)
-{
-    float finalDamage = damage;
-
-    if (col.collider.CompareTag("Head"))
-    {
-        finalDamage *= 2f;
-        Debug.Log("Headshot!");
-    }
-
-    if (col.collider.TryGetComponent<IDamageable>(out var dmg))
-    {
-        dmg.TakeDamage(finalDamage);
-    }
-    else
-    {
-        var parentDmg = col.collider.GetComponentInParent<IDamageable>();
-        if (parentDmg != null) parentDmg.TakeDamage(finalDamage);
-    }
-
-    if (impactVFX)
-    {
-        var fx = Instantiate(impactVFX, col.contacts[0].point, Quaternion.LookRotation(col.contacts[0].normal));
-        Destroy(fx, 2f);
-    }
-
-    Destroy(gameObject);
-}
-*/
-
-

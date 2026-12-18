@@ -50,6 +50,7 @@ public class navmeshagent : MonoBehaviour
     private void Update()
     {
         if (player == null) return; // Player yoksa çalýþma
+        if (agent == null || !agent.isActiveAndEnabled || !agent.isOnNavMesh) return; // oldu veya NavMesh disinda: komut gonderme
 
         float distanceToPlayer = Vector3.Distance(transform.position, player.position);
 
@@ -141,6 +142,7 @@ public class navmeshagent : MonoBehaviour
 
     void ChaseBehavior()
     {
+        agent.isStopped = false;
         agent.speed = chaseSpeed; // Hýzlanarak kovalasýn
         agent.SetDestination(player.position);
     }
