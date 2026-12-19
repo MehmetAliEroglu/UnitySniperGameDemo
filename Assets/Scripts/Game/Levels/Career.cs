@@ -249,6 +249,8 @@ public static class Career
         new ChallengeDef { id = "prone", name = "Toprağın Sesi", description = "Yüzüstü yatarken 20 düşman.", counter = "prone_kills", goal = 20, rewardXp = 400 },
         new ChallengeDef { id = "noscope", name = "Kör Atış", description = "Dürbünsüz bir öldürme.", counter = "noscope_kills", goal = 1, rewardXp = 500 },
         new ChallengeDef { id = "streak", name = "Seri", description = "Tek görevde art arda 5 kafadan vuruş.", counter = "streak5", goal = 1, rewardXp = 600 },
+        new ChallengeDef { id = "survivor", name = "Son Mevzi", description = "Hayatta kalmada 5 dalga atlat.", counter = "survival5", goal = 1, rewardXp = 500, rewardCredits = 1000 },
+        new ChallengeDef { id = "unbreakable", name = "Yıkılmaz", description = "Hayatta kalmada 10 dalga atlat.", counter = "survival10", goal = 1, rewardXp = 1200, rewardCredits = 3000 },
         new ChallengeDef { id = "master", name = "Usta", description = "Bir silahta en yüksek ustalığa ulaş.", counter = "mastery_max", goal = 1, rewardXp = 1000, rewardCredits = 2500 },
     };
 
@@ -348,7 +350,7 @@ public static class Career
             PlayerPrefs.DeleteKey(Prefix + "chal_" + c.id);
             PlayerPrefs.DeleteKey(Prefix + "count_" + c.counter);
         }
-        foreach (string r in new[] { "longest_kill", "longest_headshot", "best_score", "best_streak" }) PlayerPrefs.DeleteKey(Prefix + "rec_" + r);
+        foreach (string r in new[] { "longest_kill", "longest_headshot", "best_score", "best_streak", "best_wave" }) PlayerPrefs.DeleteKey(Prefix + "rec_" + r);
         foreach (string k in new[] { "shots", "hits", "missions_won", "missions_played" }) PlayerPrefs.DeleteKey(Prefix + "count_" + k);
         PlayerPrefs.Save();
     }

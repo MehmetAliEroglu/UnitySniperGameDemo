@@ -24,6 +24,13 @@ public class EnemyHealth : MonoBehaviour, IDamageable
         currentHealth = maxHealth;
     }
 
+    /// <summary>Azami canı değiştirir ve canı doldurur (zırhlı düşmanlar).</summary>
+    public void SetMaxHealth(float value)
+    {
+        maxHealth = Mathf.Max(1f, value);
+        currentHealth = maxHealth;
+    }
+
     public void TakeDamage(float amount)
     {
         TakeDamage(amount, transform.position, Vector3.zero);

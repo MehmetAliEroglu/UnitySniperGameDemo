@@ -113,6 +113,13 @@ public static class LevelDirector
             if (convoy.Vip) vips.Add(convoy.Vip);
         }
 
+        // Hayatta kalma: dalga yöneticisi
+        if (layout.survival != null)
+        {
+            mission.survivalMode = true;
+            SurvivalDirector.Create(layout.survival, layout.style, root.transform, layout.sightRange);
+        }
+
         ConfigureObjectives(mission, info, layout, vips, convoy);
 
         if (layout.weather != WeatherFX.Kind.None && player && player.playerCamera)
@@ -161,6 +168,7 @@ public static class LevelDirector
         }
 
         if (convoy) host.AddComponent<ConvoyEscapeObjective>().convoy = convoy;
+        if (info.survival) host.AddComponent<SurvivalObjective>();
 
         if (info.eliminateAll) host.AddComponent<EliminateAllObjective>();
 

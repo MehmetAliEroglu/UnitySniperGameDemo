@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>Levelin dünyası. Training = elle yapılmış GameScene; diğerleri koddan inşa edilir.</summary>
-public enum WorldTheme { Training, Desert, Snow, Harbor, NightBase, Canyon }
+public enum WorldTheme { Training, Desert, Snow, Harbor, NightBase, Canyon, Survival }
 
 /// <summary>Bir levelin tüm tanımı: dünya, brifing ve görevler.</summary>
 public class LevelInfo
@@ -14,6 +14,8 @@ public class LevelInfo
     public string briefing;
     public WorldTheme theme;
     public int seed;
+    /// <summary>Hayatta kalma modu (dalga dalga saldırı; görev listesinde yer almaz).</summary>
+    public bool survival;
 
     // ---- Rüzgâr ----
     /// <summary>Ortalama rüzgâr hızı (m/s).</summary>
@@ -118,6 +120,17 @@ public static class LevelCatalog
             bonusNoAlarm = true, bonusHeadshots = 1,
             windSpeed = 4f, windGust = 0.5f, windDirection = 275f
         },
+    };
+
+    /// <summary>Hayatta kalma modu: tepe mevzisini dalga dalga gelen düşmana karşı savun.</summary>
+    public static readonly LevelInfo Survival = new LevelInfo
+    {
+        id = "survival", title = "Son Mevzi", worldName = "Hayatta Kalma", theme = WorldTheme.Survival, seed = 777, survival = true,
+        tagline = "Dalgalar bitmez. Sen ne kadar dayanırsın?",
+        briefing = "Tepe mevzisini savun. Düşman dalga dalga, farklı yönlerden hücum edecek; siperden sipere ilerleyerek tepeye yaklaşırlar.\n" +
+                   "Tepenin dibine ulaşan her asker mevziyi ihlal eder: 3 ihlal ya da ölüm oyunu bitirir. Dalgalar arasında mermi ikmali gelir.\n" +
+                   "Uzak kayalıklardaki keskin nişancılara, zırhlı askerlere ve asker taşıyan kamyonlara dikkat. Kamyonu vurup durdurabilirsin.",
+        windSpeed = 3f, windGust = 0.45f, windDirection = 120f
     };
 
     public static int Count => Levels.Count;

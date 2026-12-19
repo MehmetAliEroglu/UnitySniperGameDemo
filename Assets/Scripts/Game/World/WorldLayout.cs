@@ -40,4 +40,6 @@ public class WorldLayout
     public WeatherFX.Kind weather = WeatherFX.Kind.None;
     /// <summary>Hareketli hedef görevi: konvoy güzergâhı (yoksa null).</summary>
     public ConvoyPlan convoy;
+    /// <summary>Hayatta kalma modu: savunulan tepe, doğma noktaları (yoksa null).</summary>
+    public SurvivalPlan survival;
 }

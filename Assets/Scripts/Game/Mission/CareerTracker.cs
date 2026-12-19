@@ -179,6 +179,16 @@ public class CareerTracker : MonoBehaviour
         Career.SetCounter("shots", Career.Counter("shots") + shots);
         Career.SetCounter("hits", Career.Counter("hits") + hits);
         Count("missions_played");
+        // Hayatta kalma: atlatılan dalgalar
+        bool survival = m && m.survivalMode;
+        int waves = survival && SurvivalDirector.Instance ? SurvivalDirector.Instance.WavesCompleted : 0;
+        if (survival)
+        {
+            if (Career.SubmitRecord("best_wave", waves)) NoteRecord($"En çok dalga: {waves}");
+            if (waves >= 5 && Career.Counter("survival5") == 0) Count("survival5");
+            if (waves >= 10 && Career.Counter("survival10") == 0) Count("survival10");
+            if (Career.SubmitRecord("best_score", m.Score)) NoteRecord($"En yüksek puan: {m.Score:N0}");
+        }
         if (success)
         {
             Count("missions_won");
@@ -205,12 +215,13 @@ public class CareerTracker : MonoBehaviour
             r.lines.Add(($"Yıldızlar ({m.Stars})", m.Stars * 100));
             if (!GameEvents.AlarmActive) r.lines.Add(("Hayalet", 150));
         }
+        if (survival && waves > 0) r.lines.Add(($"Atlatılan dalga ×{waves}", waves * 150 + waves * waves * 10));
         r.lines.AddRange(challengeLines);
 
         int total = 0;
         foreach (var (_, xp) in r.lines) total += xp;
-        if (!success) total = Mathf.RoundToInt(total * 0.6f);   // başarısız görevde XP azalır
-        if (!success && total > 0) r.lines.Add(("Görev başarısız (×0,6)", 0));
+        if (!success && !survival) total = Mathf.RoundToInt(total * 0.6f);   // başarısız görevde XP azalır
+        if (!success && !survival && total > 0) r.lines.Add(("Görev başarısız (×0,6)", 0));
 
         Career.AddXp(total);
         r.xpGained = total;

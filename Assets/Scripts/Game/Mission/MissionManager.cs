@@ -63,6 +63,17 @@ public class MissionManager : MonoBehaviour
 
     /// <summary>LevelDirector açar: Sonraki/Tekrar/Menü butonları level oturumunu kullanır.</summary>
     [System.NonSerialized] public bool useLevelSession;
+    /// <summary>Hayatta kalma modu: görev yalnızca ölüm ya da mevzi düşünce biter, kazanılan kredi kesilmez.</summary>
+    [System.NonSerialized] public bool survivalMode;
+
+    /// <summary>Hayatta kalmayı bitirir (mevzi düştü vb.).</summary>
+    public void EndSurvival(string reason)
+    {
+        if (IsPlaying) Finish(false, reason);
+    }
+
+    /// <summary>Dışarıdan puan ver (dalga bonusu vb.).</summary>
+    public void AwardBonus(string label, int points) => Award(label, points);
 
     /// <summary>Görev listesi veya bir görevin ilerlemesi değişti.</summary>
     public event Action ObjectivesChanged;
@@ -208,7 +219,7 @@ public class MissionManager : MonoBehaviour
         }
 
         // Kredi: başarıda puanın tamamı, başarısızlıkta dörtte biri
-        CreditsEarned = success ? Score : Mathf.RoundToInt(Score * 0.25f);
+        CreditsEarned = success || survivalMode ? Score : Mathf.RoundToInt(Score * 0.25f);
         if (CreditsEarned > 0) Progression.AddCredits(CreditsEarned);
 
         MissionFinished?.Invoke();

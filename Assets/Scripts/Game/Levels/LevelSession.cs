@@ -19,11 +19,23 @@ public static class LevelSession
     }
 
     public static int CurrentIndex { get; private set; }
-    public static LevelInfo Current => LevelCatalog.Get(CurrentIndex);
-    public static bool HasNext => CurrentIndex + 1 < LevelCatalog.Count;
+    /// <summary>Hayatta kalma modu oynanıyor mu? (Tekrar oyna da aynı modda kalır.)</summary>
+    public static bool IsSurvival { get; private set; }
+    public static LevelInfo Current => IsSurvival ? LevelCatalog.Survival : LevelCatalog.Get(CurrentIndex);
+    public static bool HasNext => !IsSurvival && CurrentIndex + 1 < LevelCatalog.Count;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => CurrentIndex = 0;
+    static void ResetStatics()
+    {
+        CurrentIndex = 0;
+        IsSurvival = false;
+    }
+
+    public static void PlaySurvival()
+    {
+        IsSurvival = true;
+        LoadScene(GameSceneName);
+    }
 
     public static bool UnlockAll
     {
@@ -40,6 +52,7 @@ public static class LevelSession
 
     public static void Play(int index)
     {
+        IsSurvival = false;
         CurrentIndex = Mathf.Clamp(index, 0, LevelCatalog.Count - 1);
         LoadScene(GameSceneName);
     }

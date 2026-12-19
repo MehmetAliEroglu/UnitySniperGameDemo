@@ -287,7 +287,8 @@ public partial class MainMenu
             $"En uzun kafadan vuruş serisi<pos=45%><b>{Mathf.RoundToInt(Career.Record("best_streak"))}</b>\n" +
             $"En yüksek puan<pos=45%><b>{Mathf.RoundToInt(Career.Record("best_score")):N0}</b>\n" +
             $"Arbaletle / yüzüstü / dürbünsüz<pos=45%><b>{Career.Counter("crossbow_kills")} / {Career.Counter("prone_kills")} / {Career.Counter("noscope_kills")}</b>\n" +
-            $"Durdurulan konvoy aracı<pos=45%><b>{Career.Counter("vehicles")}</b>\n" +
+            $"Durdurulan araç<pos=45%><b>{Career.Counter("vehicles")}</b>\n" +
+            $"Hayatta kalma rekoru<pos=45%><b><color={Gold}>{Mathf.RoundToInt(Career.Record("best_wave"))}. dalga</color></b>\n" +
             $"Meydan okumalar<pos=45%><b>{Career.ChallengesDone} / {Career.Challenges.Count}</b>",
             22f, Color.white, TextAlignmentOptions.TopLeft);
         t.lineSpacing = 12f;

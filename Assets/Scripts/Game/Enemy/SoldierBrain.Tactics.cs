@@ -52,6 +52,29 @@ public partial class SoldierBrain
     int searchHops;
     float lastRelocateTime = -999f;
     float decideTimer = -1f;
+    bool assault;
+    Vector3 assaultTarget;
+
+    /// <summary>Hücum eden asker mi (hayatta kalma)?</summary>
+    public bool IsAssaulting => assault;
+
+    /// <summary>
+    /// Hücum: hedefe (tepe mevzisi) doğru siperden sipere ilerler; siper yoksa zikzakla ileri atılır.
+    /// Oyuncunun kabaca yerini bilir, hemen çatışmaya girer.
+    /// </summary>
+    public void BeginAssault(Vector3 objective, Vector3 playerPos)
+    {
+        assault = true;
+        assaultTarget = objective;
+        stationary = false;
+        roleAssigned = true;
+        role = Role.Flanker;
+        maxPeeksHere = Random.Range(1, 3);
+        awareness = 1f;
+        ReportThreat(playerPos, playerPos + Vector3.up * 1.6f, 15f, false);
+        SetState(State.Combat);
+        reactionTimer = Random.Range(0.3f, 1f);
+    }
     static readonly Collider[] nearbyColliders = new Collider[64];
 
     static readonly Dictionary<SoldierBrain, Vector3> claims = new Dictionary<SoldierBrain, Vector3>();
@@ -223,7 +246,7 @@ public partial class SoldierBrain
         }
 
         // Kuşatıcı yalnızca çatışmada ilerler; sadece tetikteyken yerini korur
-        bool advance = (combat && role == Role.Flanker) || tactic == Tactic.Search;
+        bool advance = assault || (combat && role == Role.Flanker) || tactic == Tactic.Search;
         if (FindCover(advance, wantNewSpot, out Vector3 cover, out Vector3 peek, out bool side))
         {
             ReleaseTacticalCover();
@@ -240,6 +263,9 @@ public partial class SoldierBrain
         // Yakında siper yok: açıkta, eğilerek savaşır; ara ara yana kayar (sabit hedef olmamak için)
         hasTacCover = false;
         wantNewSpot = false;
+
+        // Hücumda siper yoksa: hedefe doğru zikzakla ileri atıl
+        if (assault && TryAssaultBound()) return;
         if (Random.value < 0.5f)
         {
             Vector3 toThreat = threatPos - transform.position; toThreat.y = 0f;
@@ -257,6 +283,28 @@ public partial class SoldierBrain
         StartHide(Random.Range(0.6f, 1.4f));
     }
     #endregion
+
+    bool TryAssaultBound()
+    {
+        Vector3 pos = transform.position;
+        Vector3 dir = assaultTarget - pos; dir.y = 0f;
+        if (dir.sqrMagnitude < 1f) return false;
+        dir.Normalize();
+        Vector3 right = Vector3.Cross(Vector3.up, dir);
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            float side = attempt < 2 ? Random.Range(-3f, 3f) : (attempt == 2 ? 6f : -6f);
+            Vector3 p = pos + dir * Random.Range(8f, 14f) + right * side;
+            if (!SnapToGround(ref p, pos.y)) continue;
+            if (IsInsideGeometry(p) || !IsPathClear(pos, p)) continue;
+            tacCover = p;
+            peekPos = p;
+            sidePeek = false;
+            StartRelocate(p, true);
+            return true;
+        }
+        return false;
+    }
 
     // =====================================================================
     #region Hareket, saklanma, peek

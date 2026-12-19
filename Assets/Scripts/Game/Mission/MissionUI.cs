@@ -423,6 +423,15 @@ public class MissionUI : MonoBehaviour
         resultHeader.text = success ? "GÖREV TAMAMLANDI" : "GÖREV BAŞARISIZ";
         resultHeader.color = success ? UIKit.Gold : UIKit.Red;
         resultSubtitle.text = success ? mission.missionTitle : $"{mission.missionTitle}  ·  {mission.FailReason}";
+        if (mission.survivalMode)
+        {
+            SurvivalDirector d = SurvivalDirector.Instance;
+            int waves = d ? d.WavesCompleted : 0;
+            int best = Mathf.RoundToInt(Career.Record("best_wave"));
+            resultHeader.text = "HAYATTA KALMA SONA ERDİ";
+            resultHeader.color = UIKit.Gold;
+            resultSubtitle.text = $"{waves} dalga atlatıldı  ·  rekor {best}  ·  {mission.FailReason}";
+        }
         resultBest.gameObject.SetActive(success && mission.IsNewBest);
         stars[0].transform.parent.parent.gameObject.SetActive(success);
 
