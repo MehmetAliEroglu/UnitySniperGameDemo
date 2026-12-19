@@ -45,16 +45,28 @@ public class MissionUI : MonoBehaviour
 
     float refreshTimer;
 
+    static MissionUI current;
+
     public static MissionUI Create(MissionManager mission)
     {
         var go = new GameObject("MissionUI");
         var ui = go.AddComponent<MissionUI>();
         ui.Build(mission);
+        current = ui;
         return ui;
+    }
+
+    /// <summary>Ekranın ortasında kısa bir duyuru gösterir (sıraya girer). Görev olayları için.</summary>
+    public static void Announce(string text)
+    {
+        if (!current) return;
+        current.toastQueue.Enqueue(text);
+        Sfx.PlayUI(Sfx.TagPing, 0.45f);
     }
 
     void OnDestroy()
     {
+        if (current == this) current = null;
         if (!mission) return;
         mission.ObjectivesChanged -= RefreshObjectives;
         mission.ObjectiveResolved -= OnObjectiveResolved;
@@ -148,12 +160,13 @@ public class MissionUI : MonoBehaviour
 
         var help = UIKit.Text(card,
             $"<color={GoldHex}>KONTROLLER</color>\n" +
-            "WASD hareket  ·  Shift koş  ·  C eğil  ·  Boşluk zıpla\n" +
+            "WASD hareket  ·  Shift koş  ·  C eğil  ·  Z yüzüstü yat (iki ayak)  ·  Boşluk zıpla\n" +
             "Sağ tık dürbün  ·  Shift (dürbünde) nefes tut  ·  F odaklan\n" +
             "Sol tık ateş  ·  R şarjör  ·  B mermi kamerası  ·  M harita\n" +
             "Dürbünde fare tekerleği: yakınlaştırma (4x-12x)  ·  Q/E: sıfırlama mesafesi\n" +
             "Dürbündeki çentikler (2, 3, 4…) o mesafede merminin düşeceği yeri gösterir, rüzgâr dahil\n" +
-            "Dürbünde T / orta tık: düşmanı işaretle  ·  SES MASKESİ sırasında atışlar duyulmaz",
+            "Dürbünde T / orta tık: düşmanı işaretle  ·  SES MASKESİ sırasında atışlar duyulmaz\n" +
+            "Dürbünsüz atış isabetsizdir; dürbüne girince yarım saniye bekle, mermi tam nişangâha gitsin",
             18f, UIKit.TextDim, TextAlignmentOptions.Center);
         help.lineSpacing = 10f;
     }

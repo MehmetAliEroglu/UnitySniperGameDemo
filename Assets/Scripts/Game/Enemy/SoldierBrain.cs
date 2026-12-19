@@ -259,7 +259,8 @@ public class SoldierBrain : MonoBehaviour
             float t = Mathf.Clamp01(playerDistance / sightRange);
             float detectTime = Mathf.Lerp(fastDetectTime, slowDetectTime, t * t);
             float mult = 1f;
-            if (player.IsCrouched) mult *= 0.35f;
+            if (player.IsProne) mult *= 0.2f;           // yüzüstü: çok zor fark edilir
+            else if (player.IsCrouched) mult *= 0.35f;
             if (player.Velocity.sqrMagnitude > 9f) mult *= 1.5f;
             else if (player.Velocity.sqrMagnitude < 0.25f) mult *= 0.6f;
             if (state == State.Alert) mult *= 1.6f;
@@ -582,6 +583,20 @@ public class SoldierBrain : MonoBehaviour
         lastKnownPlayerPos = suspectedPosition;
         awareness = Mathf.Max(awareness, 0.4f);
         if (state != State.Alert) SetState(State.Alert);
+    }
+
+    /// <summary>
+    /// Araçtan iner: verilen zemin noktasına geçer, artık yerinde sabit durmaz (siper arar), tetikte bekler.
+    /// Ebeveyni (araç) değiştirmek çağıranın işidir.
+    /// </summary>
+    public void Dismount(Vector3 groundPosition, Vector3 threat)
+    {
+        transform.position = groundPosition;
+        stationary = false;
+        route = new[] { groundPosition };
+        routeIndex = 0;
+        moving = false;
+        Alert(threat);
     }
 
     /// <summary>raiseAlarmNow: hemen alarm; değilse telsiz geri sayımı başlar (bu sürede vurulursa alarm çalmaz).</summary>

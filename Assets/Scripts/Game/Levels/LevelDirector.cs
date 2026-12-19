@@ -98,7 +98,15 @@ public static class LevelDirector
             if (spawn.isVip) vips.Add(soldier.GetComponent<EnemyHealth>());
         }
 
-        ConfigureObjectives(mission, info, layout, vips);
+        // Hareketli hedef: konvoy (komutan araçta)
+        Convoy convoy = null;
+        if (layout.convoy != null)
+        {
+            convoy = Convoy.Create(layout.convoy, layout.style, root.transform, layout.sightRange);
+            if (convoy.Vip) vips.Add(convoy.Vip);
+        }
+
+        ConfigureObjectives(mission, info, layout, vips, convoy);
 
         if (layout.weather != WeatherFX.Kind.None && player && player.playerCamera)
             WeatherFX.Create(layout.weather, player.playerCamera.transform);
@@ -133,7 +141,7 @@ public static class LevelDirector
     }
 
     /// <summary>Görev objesindeki eski görevleri kapatıp levelin görevlerini ekler.</summary>
-    static void ConfigureObjectives(MissionManager mission, LevelInfo info, WorldLayout layout, List<EnemyHealth> vips)
+    static void ConfigureObjectives(MissionManager mission, LevelInfo info, WorldLayout layout, List<EnemyHealth> vips, Convoy convoy = null)
     {
         foreach (Objective o in mission.GetComponentsInChildren<Objective>(true)) o.enabled = false;
         GameObject host = mission.gameObject;
@@ -144,6 +152,8 @@ public static class LevelDirector
             t.targets = vips.ToArray();
             t.description = vips.Count > 1 ? $"{vips.Count} subayı etkisiz hale getir" : info.vipDescription;
         }
+
+        if (convoy) host.AddComponent<ConvoyEscapeObjective>().convoy = convoy;
 
         if (info.eliminateAll) host.AddComponent<EliminateAllObjective>();
 

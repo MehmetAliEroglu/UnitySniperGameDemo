@@ -34,6 +34,7 @@ public static class MusicSynth
         WorldTheme.Desert => new Style { name = "desert", rootHz = 146.83f, scale = Phrygian, progression = new[] { 0, 1, 0, 6 }, bpm = 92f, brightness = 0.55f, arp = true },
         WorldTheme.Snow => new Style { name = "snow", rootHz = 164.81f, scale = Minor, progression = new[] { 0, 5, 3, 4 }, bpm = 84f, brightness = 0.35f, arp = true },
         WorldTheme.Harbor => new Style { name = "harbor", rootHz = 130.81f, scale = Dorian, progression = new[] { 0, 6, 5, 6 }, bpm = 96f, brightness = 0.5f, arp = true },
+        WorldTheme.Canyon => new Style { name = "canyon", rootHz = 138.59f, scale = Phrygian, progression = new[] { 0, 1, 6, 0 }, bpm = 104f, brightness = 0.5f, arp = true },
         WorldTheme.NightBase => new Style { name = "night", rootHz = 92.5f, scale = Minor, progression = new[] { 0, 5, 1, 4 }, bpm = 100f, brightness = 0.3f, arp = false },
         _ => new Style { name = "training", rootHz = 110f, scale = Minor, progression = new[] { 0, 5, 2, 6 }, bpm = 96f, brightness = 0.5f, arp = true },
     };

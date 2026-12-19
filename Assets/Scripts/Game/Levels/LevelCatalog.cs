@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>Levelin dünyası. Training = elle yapılmış GameScene; diğerleri koddan inşa edilir.</summary>
-public enum WorldTheme { Training, Desert, Snow, Harbor, NightBase }
+public enum WorldTheme { Training, Desert, Snow, Harbor, NightBase, Canyon }
 
 /// <summary>Bir levelin tüm tanımı: dünya, brifing ve görevler.</summary>
 public class LevelInfo
@@ -43,6 +43,7 @@ public class LevelInfo
     public IEnumerable<string> ObjectiveSummary()
     {
         if (vipTargets > 0) yield return vipTargets > 1 ? $"{vipTargets} hedefi etkisiz hale getir" : vipDescription;
+        if (theme == WorldTheme.Canyon) yield return "Konvoy bölgeden çıkmadan vur";
         if (eliminateAll) yield return "Tüm düşmanları etkisiz hale getir";
         if (extraction) yield return "Kaçış noktasına ulaş";
         if (requiredTimeLimit > 0f) yield return $"Süre sınırı: {Mathf.FloorToInt(requiredTimeLimit / 60f)}:{Mathf.FloorToInt(requiredTimeLimit % 60f):00}";
@@ -104,6 +105,18 @@ public static class LevelCatalog
             vipTargets = 2, extraction = true, requiredTimeLimit = 300f,
             bonusNoAlarm = true, bonusHeadshots = 3,
             windSpeed = 2.5f, windGust = 0.3f, windDirection = 60f
+        },
+        new LevelInfo
+        {
+            id = "level_6", title = "Kanyon Yolu", worldName = "Kanyon Geçidi", theme = WorldTheme.Canyon, seed = 2024,
+            tagline = "Konvoy durmaz. Senin mermin de durmamalı.",
+            briefing = "Komutan, ortadaki açık kasalı kamyonda konvoyla kanyondan geçecek. Konvoy bölgeden çıkmadan onu vur.\n" +
+                       "Hareket eden hedefin önüne nişan al: mermi 200 m'yi yaklaşık 0,4 saniyede alır. Konvoy kontrol noktasında kısa süre durur.\n" +
+                       "Alarm çalarsa konvoy hızlanıp kaçar. Öndeki aracın motorunu ağır tüfekle parçalarsan konvoy yolda sıkışır. " +
+                       "Z: yüzüstü yat (ağır tüfeklerde iki ayak açılır).",
+            vipTargets = 1, vipDescription = "Konvoydaki komutanı vur",
+            bonusNoAlarm = true, bonusHeadshots = 1,
+            windSpeed = 4f, windGust = 0.5f, windDirection = 275f
         },
     };
 

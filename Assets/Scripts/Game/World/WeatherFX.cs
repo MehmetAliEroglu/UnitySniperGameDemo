@@ -122,7 +122,8 @@ public class WeatherFX : MonoBehaviour
         }
     }
 
-    static Material GetMaterial()
+    /// <summary>Yumuşak, alfa karışımlı parçacık malzemesi (duman vb. için de kullanılır).</summary>
+    public static Material GetMaterial()
     {
         if (particleMaterial) return particleMaterial;
         Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");

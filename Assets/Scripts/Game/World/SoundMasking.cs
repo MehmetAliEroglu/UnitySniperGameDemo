@@ -48,7 +48,8 @@ public class SoundMasking : MonoBehaviour
         var m = go.AddComponent<SoundMasking>();
         switch (theme)
         {
-            case WorldTheme.Desert: m.Setup("Jet geçişi", Sfx.JetFlyover, 5.5f); break;
+            case WorldTheme.Desert:
+            case WorldTheme.Canyon: m.Setup("Jet geçişi", Sfx.JetFlyover, 5.5f); break;
             case WorldTheme.Snow: m.Setup("Gök gürültüsü", Sfx.Thunder, 4.5f); break;
             case WorldTheme.Harbor: m.Setup("Gemi düdüğü", Sfx.ShipHorn, 4.5f); break;
             case WorldTheme.NightBase: m.Setup("Jeneratör teklemesi", Sfx.GeneratorSputter, 5f); break;

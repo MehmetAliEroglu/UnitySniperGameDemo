@@ -19,6 +19,7 @@ public static class WorldBuilder
             case WorldTheme.Snow: Snow(kit, layout); break;
             case WorldTheme.Harbor: Harbor(kit, layout); break;
             case WorldTheme.NightBase: NightBase(kit, layout); break;
+            case WorldTheme.Canyon: Canyon(kit, layout, preview); break;
             default: Training(kit, layout); break;
         }
 
@@ -621,6 +622,127 @@ public static class WorldBuilder
     #endregion
 
     // =====================================================================
+    #region Kanyon Geçidi (konvoy)
+    static void Canyon(WorldKit k, WorldLayout L, bool preview)
+    {
+        Color dirt = new Color(0.74f, 0.53f, 0.37f), rock = new Color(0.66f, 0.4f, 0.27f), rockDark = new Color(0.52f, 0.31f, 0.22f);
+        Color asphalt = new Color(0.3f, 0.27f, 0.25f), shoulder = new Color(0.6f, 0.46f, 0.34f), line = new Color(0.85f, 0.78f, 0.55f);
+        Color wood = new Color(0.45f, 0.32f, 0.2f), cloth = new Color(0.55f, 0.5f, 0.38f), metal = new Color(0.45f, 0.42f, 0.36f);
+        Color bags = new Color(0.68f, 0.6f, 0.44f);
+
+        Ground(k, dirt);
+        Boundaries(k, -350f, 350f, -60f, 470f);
+        DistantMountains(k, rock * 0.95f, 20, 60f, 140f, false);
+
+        // ---- Konvoy yolu: batıdan girer, kontrol noktasından geçer, kuzeydoğudan kanyona çıkar ----
+        var plan = new ConvoyPlan { checkpoint = V(0f, 0f, 148f), startDelay = 20f, stopTime = 9f, cruiseSpeed = 9f, escapeSpeed = 16f };
+        plan.path.AddRange(new[]
+        {
+            V(-335f, 0f, 252f), V(-235f, 0f, 216f), V(-145f, 0f, 177f), V(-62f, 0f, 153f), V(0f, 0f, 148f),
+            V(68f, 0f, 158f), V(138f, 0f, 192f), V(203f, 0f, 248f), V(248f, 0f, 318f), V(272f, 0f, 400f), V(282f, 0f, 462f)
+        });
+        var road = new ConvoyPath(plan.path, 7f);
+        for (int i = 1; i < road.Points.Count; i++)
+        {
+            Vector3 a = road.Points[i - 1], b = road.Points[i];
+            Vector3 d = b - a;
+            float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+            Vector3 mid = (a + b) * 0.5f;
+            k.Box(mid + Vector3.up * 0.01f, V(10f, 0.02f, d.magnitude + 0.6f), shoulder, yaw, false);
+            k.Box(mid + Vector3.up * 0.03f, V(7f, 0.02f, d.magnitude + 0.6f), asphalt, yaw, false);
+            if (i % 2 == 0) k.Box(mid + Vector3.up * 0.045f, V(0.18f, 0.01f, d.magnitude * 0.5f), line, yaw, false);
+        }
+
+        // ---- Kanyon duvarları: yolun kuzeyinde (oyuncudan bakınca yolun arkasında) yüksek kaya kütleleri ----
+        for (int i = 0; i * 34f < road.Length; i++)
+        {
+            float s = i * 34f + k.Range(-6f, 6f);
+            Vector3 p = road.PointAt(s);
+            Vector3 dir = road.DirectionAt(s);
+            Vector3 left = new Vector3(-dir.z, 0f, dir.x);
+            float off = k.Range(48f, 85f);
+            Vector3 c = p + left * off;
+            float h = k.Range(22f, 55f), w = k.Range(26f, 44f);
+            k.BoxOnGround(c, V(w, h, k.Range(24f, 40f)), k.Vary(i % 3 == 0 ? rockDark : rock, 0.05f), k.Range(-25f, 25f) + Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg);
+            k.BoxOnGround(c + left * k.Range(-4f, 4f) + Vector3.up * (h - 0.5f), V(w * 0.6f, k.Range(6f, 14f), w * 0.5f), k.Vary(rock, 0.05f), k.Range(0f, 90f), false);
+            if (k.Chance(0.6f)) k.TallRock(c - left * (w * 0.5f + k.Range(2f, 6f)), k.Range(8f, 16f));
+        }
+
+        // ---- Oyuncu tarafı: alçak kayalar, kaktüsler (görüşü kesmeyen) ----
+        var avoid = new List<Rect> { new Rect(-30f, -40f, 60f, 70f), new Rect(-40f, 125f, 80f, 50f) };
+        for (int i = 0; i < 70; i++)
+        {
+            Vector3 p = RandomPoint(k, new Rect(-330f, -50f, 660f, 260f), avoid);
+            if (road.DistanceToPath(p) < 14f) continue;
+            if (k.Chance(0.55f)) k.Rock(p, k.Range(0.7f, 2.6f), k.Vary(rock, 0.05f));
+            else k.Cactus(p);
+        }
+        for (int i = 0; i < 14; i++)
+        {
+            Vector3 p = RandomPoint(k, new Rect(-340f, -60f, 680f, 120f), avoid);
+            if (Mathf.Abs(p.x) < 60f) continue;   // oyuncunun önünü kapatma
+            k.TallRock(p, k.Range(6f, 14f));
+        }
+        // yol kenarında siper alınabilecek kaya grupları
+        var cover = new List<Vector3>();
+        for (float s = 60f; s < road.Length - 40f; s += 55f)
+        {
+            Vector3 p = road.PointAt(s);
+            Vector3 dir = road.DirectionAt(s);
+            Vector3 left = new Vector3(-dir.z, 0f, dir.x);
+            Vector3 rp = p + left * k.Range(10f, 14f);
+            k.Rock(rp, k.Range(1.4f, 2.2f), k.Vary(rockDark, 0.05f));
+            cover.Add(rp - left * 1.8f);
+        }
+
+        // ---- Oyuncunun kayalığı ----
+        SniperRock(k, L, 12f, V(24f, 12f, 16f), rock, bags, -2f);
+
+        // ---- Kontrol noktası ----
+        foreach (float z in new[] { 141.5f, 154.5f })
+        {
+            k.BoxOnGround(V(-3f, 0f, z), V(0.35f, 1.2f, 0.35f), new Color(0.75f, 0.2f, 0.15f));
+            k.BoxOnGround(V(-3f, 1.2f, z), V(0.12f, 3.6f, 0.12f), new Color(0.9f, 0.88f, 0.85f), 0f, false);   // kaldırılmış bariyer kolu
+        }
+        k.House(V(7f, 0f, 159f), V(4f, 3f, 4f), 0f, new Color(0.78f, 0.7f, 0.56f), new Color(0.5f, 0.42f, 0.32f), false);
+        k.Sandbags(V(11f, 0f, 156f), V(17f, 0f, 156f), 1.1f, bags);
+        k.Sandbags(V(-14f, 0f, 140f), V(-9f, 0f, 139f), 1.1f, bags);
+        float towerTop = k.Watchtower(V(-20f, 0f, 162f), 7f, wood, cloth);
+        k.Tent(V(22f, 0f, 166f), 15f, cloth);
+        k.CrateStack(V(14f, 0f, 163f), wood, 20f);
+        k.BarrelGroup(V(-10f, 0f, 160f), new Color(0.45f, 0.35f, 0.2f));
+        k.LampPost(V(4f, 0f, 156f), new Color(1f, 0.85f, 0.6f), 1.2f, 14f);
+
+        if (preview)
+        {
+            // Menü önizlemesi: kontrol noktasında bekleyen araçlar
+            k.Truck(V(-14f, 0f, 150f), 80f, metal);
+            k.Van(V(-30f, 0f, 155f), 75f);
+        }
+        else L.convoy = plan;
+
+        L.style = DesertStyle();
+        L.style.uniform = new Color(0.55f, 0.47f, 0.36f);
+        L.sightRange = 140f;
+        L.weather = WeatherFX.Kind.Dust;
+        L.focus = V(0f, 4f, 150f);
+
+        Guard(L, V(-20f, towerTop, 162f), 200f);
+        Guard(L, V(4f, 0f, 153f), 190f);
+        Guard(L, V(-7f, 0f, 143f), 150f);
+        Patrol(L, V(14f, 0f, 168f), V(34f, 0f, 172f));
+        Patrol(L, V(-34f, 0f, 168f), V(-12f, 0f, 170f));
+
+        L.coverPoints.AddRange(new[]
+        {
+            V(8f, 0f, 162f), V(-8f, 0f, 162f), V(14f, 0f, 159f), V(-12f, 0f, 142f), V(20f, 0f, 170f),
+            V(-26f, 0f, 166f), V(30f, 0f, 160f), V(0f, 0f, 166f)
+        });
+        L.coverPoints.AddRange(cover);
+    }
+    #endregion
+
+    // =====================================================================
     #region Atmosfer
     struct Atmosphere
     {
@@ -657,6 +779,14 @@ public static class WorldBuilder
                     fog = new Color(0.6f, 0.45f, 0.45f), fogDensity = 0.0035f,
                     sky = new Color(0.65f, 0.48f, 0.5f), equator = new Color(0.55f, 0.38f, 0.32f), groundAmbient = new Color(0.2f, 0.18f, 0.2f),
                     skyTint = new Color(0.72f, 0.45f, 0.35f), skyGround = new Color(0.3f, 0.22f, 0.25f), thickness = 2.4f, exposure = 1.15f
+                };
+            case WorldTheme.Canyon:
+                return new Atmosphere
+                {
+                    sunColor = new Color(1f, 0.82f, 0.62f), sunIntensity = 1.35f, sunEuler = V(26f, -65f, 0f),
+                    fog = new Color(0.84f, 0.68f, 0.52f), fogDensity = 0.0018f,
+                    sky = new Color(0.78f, 0.68f, 0.6f), equator = new Color(0.7f, 0.55f, 0.42f), groundAmbient = new Color(0.45f, 0.33f, 0.24f),
+                    skyTint = new Color(0.6f, 0.48f, 0.4f), skyGround = new Color(0.65f, 0.5f, 0.38f), thickness = 1.8f, exposure = 1.25f
                 };
             case WorldTheme.NightBase:
                 return new Atmosphere

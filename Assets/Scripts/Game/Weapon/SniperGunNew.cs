@@ -72,6 +72,19 @@ public class SniperGunNew : MonoBehaviour
     [Tooltip("Silah göze bu oranda yaklaşınca dürbün açılır.")]
     [Range(0.5f, 1f)] [SerializeField] float scopeInThreshold = 0.9f;
 
+    [Header("İsabet sapması (no-scope / quickscope)")]
+    [Tooltip("Dürbünsüz (kalçadan) atışta merminin sapabileceği en büyük açı (derece).")]
+    [SerializeField] float hipSpread = 5f;
+    [Tooltip("Dürbüne girer girmez ateş edilirse sapma (derece). Dürbün oturdukça sıfırlanır.")]
+    [SerializeField] float quickScopeSpread = 1.2f;
+    [Tooltip("Dürbünün oturma süresi (saniye): bu süre dolmadan atılan mermi sapar.")]
+    [SerializeField] float scopeSettleTime = 0.35f;
+    float scopedTimer;
+    Canvas crosshairCanvas;
+
+    /// <summary>Şu anki isabet sapması (derece, koninin yarı açısı).</summary>
+    public float CurrentSpread { get; private set; }
+
     [Header("Ses ve Susturucu")]
     [Tooltip("Susturucusuz atışın duyulma yarıçapı (m).")]
     [SerializeField] float gunshotNoiseRadius = 180f;
@@ -203,6 +216,8 @@ public class SniperGunNew : MonoBehaviour
 
         // Donanım LevelDirector'dan gelmediyse (ör. başka bir sahne) kayıtlı donanımı kullan
         if (!loadoutApplied) ApplyLoadout(Progression.Current());
+        // Ağır tüfeklerin iki ayağı var: yüzüstü yatınca açılır
+        if (fpsController) fpsController.BipodAvailable = weaponItem != null && weaponItem.style == WeaponStyle.HeavyPenetrator;
 
         // Ekipman: susturucu (cephanelikten)
         // Silah tarzına göre görünür ekler (şarjör, namlu freni, iki ayak, arbalet yayı...)
@@ -268,6 +283,9 @@ public class SniperGunNew : MonoBehaviour
         aimInput = !cinematic && !reloading && Input.GetMouseButton(1);
         aimProgress = Mathf.MoveTowards(aimProgress, aimInput ? 1f : 0f, dtU / Mathf.Max(0.01f, adsTime));
         isScoped = aimInput && aimProgress >= scopeInThreshold;
+        scopedTimer = isScoped ? scopedTimer + dtU : 0f;
+        CurrentSpread = ComputeSpread();
+        UpdateCrosshairSpread();
 
         CalculateScopePosition();
         HandleGunMovement();
@@ -701,6 +719,15 @@ public class SniperGunNew : MonoBehaviour
             if (Vector3.Dot(direction, cam.forward) < 0.5f) direction = cam.forward; // hedef namlunun arkasındaysa
             direction = Quaternion.AngleAxis(-ZeroAngle * Mathf.Rad2Deg, cam.right) * direction;
 
+            // İsabet sapması (no-scope, quickscope, hareket): koni içinde rastgele, merkeze yoğun
+            if (CurrentSpread > 0.001f)
+            {
+                Vector2 r = Random.insideUnitCircle;
+                r *= Mathf.Lerp(0.35f, 1f, r.magnitude);   // merkeze biraz daha yakın dağılım
+                float t = Mathf.Tan(CurrentSpread * Mathf.Deg2Rad);
+                direction = (direction + (cam.right * r.x + cam.up * r.y) * t).normalized;
+            }
+
             Collider[] own = fpsController ? fpsController.OwnColliders : null;
             Physics.SyncTransforms();   // animasyonlu isabet kutuları güncel olsun
             bool didHit = Bullet.PredictImpact(muzzlePoint.position, direction * bulletSpeed, gravity, windEffect, range, mask, own,
@@ -746,9 +773,56 @@ public class SniperGunNew : MonoBehaviour
         }
         if (cameraRecoilScript)
         {
-            cameraRecoilScript.FireRecoil();
+            cameraRecoilScript.FireRecoil(fpsController ? fpsController.StanceRecoilMultiplier : 1f);
             cameraRecoilScript.AddShake(fireShake);
         }
+    }
+
+    /// <summary>
+    /// İsabet sapması: dürbünsüz atış geniş bir koniye dağılır (no-scope şansa kalır), dürbüne yeni girmişken
+    /// küçük bir sapma kalır (quickscope cezası), dürbün oturunca mermi tam nişangâha gider.
+    /// Hareket, havada olmak ve duruş (eğilme / yatma / iki ayak) sapmayı değiştirir.
+    /// </summary>
+    float ComputeSpread()
+    {
+        float spread;
+        if (isScoped)
+        {
+            float settle = 1f - Mathf.Clamp01(scopedTimer / Mathf.Max(0.01f, scopeSettleTime));
+            spread = quickScopeSpread * settle * settle;
+        }
+        else spread = Mathf.Lerp(hipSpread, quickScopeSpread, aimProgress);
+
+        if (fpsController)
+        {
+            spread *= fpsController.StanceSpreadMultiplier;
+            Vector3 v = fpsController.Velocity; v.y = 0f;
+            float move = Mathf.Clamp01(v.magnitude / 4f);
+            spread += move * (isScoped ? 0.5f : 2.5f);
+            if (fpsController.IsSprinting) spread += 2f;
+            if (!fpsController.IsGrounded) spread += 4f;
+        }
+        return spread;
+    }
+
+    /// <summary>Kalça nişangâhının boyutu merminin gerçek sapma konisini göstersin.</summary>
+    void UpdateCrosshairSpread()
+    {
+        if (!crosshairScript || !playerCamera) return;
+        if (!crosshairCanvas)
+        {
+            Canvas c = crosshairScript.GetComponentInParent<Canvas>();
+            if (c) crosshairCanvas = c.rootCanvas;
+        }
+        float canvasHeight = crosshairCanvas ? ((RectTransform)crosshairCanvas.transform).rect.height : 1080f;
+        float tanHalfFov = Mathf.Tan(playerCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        // Koni çapı (kanvas pikseli): tan(sapma) / tan(FOV/2) * yarı yükseklik * 2
+        float diameter = Mathf.Tan(CurrentSpread * Mathf.Deg2Rad) / Mathf.Max(0.0001f, tanHalfFov) * canvasHeight;
+        float size = Mathf.Max(36f, diameter);
+        crosshairScript.restingSize = size;
+        crosshairScript.maxSize = size + 80f;
+        crosshairScript.speedMultiplier = 0f;   // hareket artık sapmanın içinde
+        crosshairScript.jumpMultiplier = 0f;
     }
 
     bool RaycastIgnoringPlayer(Ray ray, float maxDistance, int mask, out RaycastHit best)

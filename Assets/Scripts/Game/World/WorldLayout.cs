@@ -38,4 +38,6 @@ public class WorldLayout
     public float sightRange = 100f;
     public SoldierStyle style;
     public WeatherFX.Kind weather = WeatherFX.Kind.None;
+    /// <summary>Hareketli hedef görevi: konvoy güzergâhı (yoksa null).</summary>
+    public ConvoyPlan convoy;
 }
