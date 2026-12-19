@@ -52,6 +52,13 @@ public static class LevelDirector
         SniperGunNew gun = Object.FindAnyObjectByType<SniperGunNew>();
         if (gun) gun.ApplyLoadout(loadout);
         if (player && !Mathf.Approximately(loadout.breathMultiplier, 1f)) player.MultiplyBreath(loadout.breathMultiplier);
+        if (player && loadout.swayMultiplier > 0f) player.scopeSwayAmount *= loadout.swayMultiplier;
+
+        // Kariyer: gizlilik yetenekleri düşman algısını etkiler; görev boyunca XP/meydan okuma takibi
+        SoldierBrain.PlayerDetectionMultiplier = Career.DetectionMultiplier;
+        SoldierBrain.AlarmDelayMultiplier = Career.AlarmDelayMultiplier;
+        SoldierBrain.ProneDetectionMultiplier = Career.ProneDetectionMultiplier;
+        CareerTracker.Create();
 
         if (player)
         {

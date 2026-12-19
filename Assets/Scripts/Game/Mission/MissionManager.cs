@@ -70,6 +70,8 @@ public class MissionManager : MonoBehaviour
     public event Action<Objective> ObjectiveResolved;
     /// <summary>Görev bitti, sonuç ekranı gösterilmeli.</summary>
     public event Action MissionEnded;
+    /// <summary>Görev sonucu belli oldu (yıldız ve puan hesaplandı) — kariyer XP'si burada hesaplanır.</summary>
+    public event Action MissionFinished;
     /// <summary>Puan kazanıldı (etiket, puan) — oyun içi bildirimler için.</summary>
     public event Action<string, int> ScoreAwarded;
 
@@ -209,6 +211,7 @@ public class MissionManager : MonoBehaviour
         CreditsEarned = success ? Score : Mathf.RoundToInt(Score * 0.25f);
         if (CreditsEarned > 0) Progression.AddCredits(CreditsEarned);
 
+        MissionFinished?.Invoke();
         ObjectivesChanged?.Invoke();
         StartCoroutine(EndSequence(success));
     }

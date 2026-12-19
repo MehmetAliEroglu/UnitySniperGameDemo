@@ -357,6 +357,23 @@ public class SniperGunNew : MonoBehaviour
             suppressedNoiseRadius *= l.weapon.noise;
             weaponTint = l.weapon.tint;
         }
+        // Kariyer: yetenek ağacı ve silah ustalığı
+        if (l.reloadMultiplier > 0f) reloadTime *= l.reloadMultiplier;
+        if (l.reserveMultiplier > 0f) reserveAmmo = Mathf.RoundToInt(reserveAmmo * l.reserveMultiplier);
+        if (l.recoilMultiplier > 0f) recoilMultiplier *= l.recoilMultiplier;
+        if (l.damageMultiplier > 0f) damage *= l.damageMultiplier;
+        if (l.noiseMultiplier > 0f)
+        {
+            gunshotNoiseRadius *= l.noiseMultiplier;
+            suppressedNoiseRadius *= l.noiseMultiplier;
+        }
+        if (l.settleMultiplier > 0f)
+        {
+            scopeSettleTime *= l.settleMultiplier;
+            quickScopeSpread *= l.settleMultiplier;
+        }
+        penetration += l.penetrationBonus;
+        if (l.tintOverride.HasValue) weaponTint = l.tintOverride.Value;
         if (l.scope != null && l.scope.magnifications != null && l.scope.magnifications.Length > 0)
         {
             magnifications = l.scope.magnifications;

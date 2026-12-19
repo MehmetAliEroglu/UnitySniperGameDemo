@@ -16,6 +16,11 @@ public partial class SoldierBrain : MonoBehaviour
 
     public static readonly List<SoldierBrain> All = new List<SoldierBrain>();
 
+    // Kariyer yetenekleri (Gölge dalı): LevelDirector her görevde ayarlar
+    public static float PlayerDetectionMultiplier = 1f;
+    public static float AlarmDelayMultiplier = 1f;
+    public static float ProneDetectionMultiplier = 1f;
+
     [Header("Hareket")]
     public float walkSpeed = 1.5f;
     public float runSpeed = 4.2f;
@@ -257,7 +262,8 @@ public partial class SoldierBrain : MonoBehaviour
             float t = Mathf.Clamp01(playerDistance / sightRange);
             float detectTime = Mathf.Lerp(fastDetectTime, slowDetectTime, t * t);
             float mult = 1f;
-            if (player.IsProne) mult *= 0.2f;           // yüzüstü: çok zor fark edilir
+            mult *= PlayerDetectionMultiplier;
+            if (player.IsProne) mult *= 0.2f * ProneDetectionMultiplier;   // yüzüstü: çok zor fark edilir
             else if (player.IsCrouched) mult *= 0.35f;
             if (player.Velocity.sqrMagnitude > 9f) mult *= 1.5f;
             else if (player.Velocity.sqrMagnitude < 0.25f) mult *= 0.6f;
@@ -580,7 +586,7 @@ public partial class SoldierBrain : MonoBehaviour
         reactionTimer = 0.8f;
         if (preview || GameEvents.AlarmActive) return;
         if (raiseAlarmNow) GameEvents.RaiseAlarm(transform.position);
-        else alarmTimer = alarmDelay;
+        else alarmTimer = alarmDelay * AlarmDelayMultiplier;
     }
     #endregion
 
