@@ -211,6 +211,16 @@ public class FixedControllerPro : MonoBehaviour
     public bool IsScoped => isScoped;
     public bool IsHoldingBreath => isHoldingBreath;
     public bool IsOutOfBreath => outOfBreath;
+    /// <summary>Nefes süresini çarpanla değiştirir ve nefesi doldurur (Derin nefes yeteneği).</summary>
+    public void MultiplyBreath(float multiplier)
+    {
+        breathDuration *= multiplier;
+        breathRecovery *= multiplier;
+        breathRemaining = breathDuration;
+    }
+
+    /// <summary>Nefes 0-1 (HUD).</summary>
+    public float BreathNormalized => breathRemaining / Mathf.Max(0.01f, breathDuration);
     public Vector3 Velocity => rb ? rb.linearVelocity : Vector3.zero;
     public float Yaw => yaw;
     public float Pitch => pitch;
@@ -253,6 +263,8 @@ public class FixedControllerPro : MonoBehaviour
     float originalCapsuleHeight;
     Vector3 originalCapsuleCenter;
     float crouchEyeOffset, crouchEyeOffsetTarget;
+    float eyeAboveFeet = 1.7f;
+    bool restoreInterpolation;
     float breathRemaining;
     bool outOfBreath, isHoldingBreath;
 
@@ -336,6 +348,10 @@ public class FixedControllerPro : MonoBehaviour
 
         if (maxStepHeight < 0f) maxStepHeight = CapsuleWorldHeight() * 0.3f;
 
+        GetCapsuleWorld(out _, out Vector3 capsuleBottom, out float capsuleRadius);
+        float feetY = capsuleBottom.y - capsuleRadius;
+        eyeAboveFeet = cameraRoot ? Mathf.Max(0.5f, cameraRoot.position.y - feetY) : CapsuleWorldHeight() * 0.9f;
+
         DetachCameraIfNeeded();
         RefreshOwnColliders();
     }
@@ -380,6 +396,12 @@ public class FixedControllerPro : MonoBehaviour
     void FixedUpdate()
     {
         if (IsTimeFrozen) return;
+
+        if (restoreInterpolation)
+        {
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            restoreInterpolation = false;
+        }
 
         float dt = Time.fixedDeltaTime;
         UpdateGround();
@@ -902,7 +924,8 @@ public class FixedControllerPro : MonoBehaviour
         float centerShift = (originalCapsuleHeight - h) * 0.5f;
         capCollider.height = h;
         capCollider.center = originalCapsuleCenter - Vector3.up * centerShift;
-        crouchEyeOffsetTarget = (originalCapsuleHeight - h) * Mathf.Abs(transform.lossyScale.y) * 0.9f;
+        // Göz yüksekliği kapsülle orantılı alçalır (eğilince göz, ayak-göz mesafesinin bir kısmı kadar iner)
+        crouchEyeOffsetTarget = crouch ? eyeAboveFeet * (1f - crouchHeightMultiplier) : 0f;
     }
 
     void HandleBreath()
@@ -1019,6 +1042,41 @@ public class FixedControllerPro : MonoBehaviour
             * Quaternion.Euler(weaponPoseRot)
             * Quaternion.Euler(weaponSwayRot.x, weaponSwayRot.y, strafeRoll + weaponSwayRot.y * 0.5f)
             * Quaternion.Euler(currentRecoilRotation);
+    }
+    #endregion
+
+    // =====================================================================
+    #region Teleport
+    /// <summary>Oyuncuyu ayakları verilen noktada olacak şekilde ışınlar (level başlangıcı vb.).</summary>
+    public void Teleport(Vector3 feetPosition, float newYaw)
+    {
+        GetCapsuleWorld(out _, out Vector3 bottom, out float radius);
+        Vector3 feetNow = bottom - Vector3.up * radius;
+        Vector3 pivot = feetPosition + (rb.position - feetNow) + Vector3.up * 0.05f;
+
+        // Interpolation eski konumdan yeni konuma "kaymasın" diye bir fizik adımı kapat
+        rb.interpolation = RigidbodyInterpolation.None;
+        restoreInterpolation = true;
+
+        yaw = newYaw;
+        pitch = 0f;
+        Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
+        rb.position = pivot;
+        rb.rotation = rot;
+        transform.SetPositionAndRotation(pivot, rot);
+        rb.linearVelocity = Vector3.zero;
+
+        stepCameraOffset = stepCameraVelocity = 0f;
+        pendingStepHeight = 0f;
+        landingOffset = landingVelocity = 0f;
+        minYVelDuringFall = 0f;
+        isGrounded = wasGrounded = true;
+
+        if (cameraRoot)
+        {
+            cameraRoot.position = pivot + rot * eyeOffsetYawSpace;
+            cameraRoot.rotation = rot;
+        }
     }
     #endregion
 
