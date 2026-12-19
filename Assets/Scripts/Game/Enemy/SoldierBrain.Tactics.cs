@@ -51,6 +51,8 @@ public partial class SoldierBrain
     Vector3 failedCover = new Vector3(99999f, 0f, 99999f);
     int searchHops;
     float lastRelocateTime = -999f;
+    float decideTimer = -1f;
+    static readonly Collider[] nearbyColliders = new Collider[64];
 
     static readonly Dictionary<SoldierBrain, Vector3> claims = new Dictionary<SoldierBrain, Vector3>();
     static readonly List<(Vector3 p, float score)> candidateBuffer = new List<(Vector3, float)>(96);
@@ -144,6 +146,7 @@ public partial class SoldierBrain
     void ResetTactics()
     {
         tactic = Tactic.None;
+        decideTimer = -1f;
         ReleaseTacticalCover();
         peeksHere = 0;
         sidePeek = false;
@@ -191,7 +194,19 @@ public partial class SoldierBrain
 
         switch (tactic)
         {
-            case Tactic.None: Decide(combat); break;
+            case Tactic.None:
+                // Refleks: önce hemen eğilir, kısa bir an sonra nereye gideceğine karar verir
+                // (herkes aynı karede koşmaya başlamaz; hem doğal görünür hem de işlem yükü dağılır)
+                if (decideTimer < 0f) decideTimer = Random.Range(0.15f, 0.55f);
+                decideTimer -= dt;
+                crouched = true;
+                moving = false;
+                if (decideTimer <= 0f)
+                {
+                    decideTimer = -1f;
+                    Decide(combat);
+                }
+                break;
             case Tactic.Relocate: UpdateRelocate(dt); break;
             case Tactic.Hide: UpdateHide(dt, combat); break;
             case Tactic.Peek: UpdatePeek(dt, combat); break;
@@ -207,7 +222,8 @@ public partial class SoldierBrain
             return;
         }
 
-        bool advance = role == Role.Flanker || tactic == Tactic.Search;
+        // Kuşatıcı yalnızca çatışmada ilerler; sadece tetikteyken yerini korur
+        bool advance = (combat && role == Role.Flanker) || tactic == Tactic.Search;
         if (FindCover(advance, wantNewSpot, out Vector3 cover, out Vector3 peek, out bool side))
         {
             ReleaseTacticalCover();
@@ -437,10 +453,14 @@ public partial class SoldierBrain
         foreach (Vector3 c in coverPoints)
             if (FlatDistance(origin, c) < 45f) Consider(c, origin, curThreatDist, advance, needNew);
 
+        // Çevredeki gerçek engellerin (duvar, kasa, araç, kaya, ev...) tehdide göre arka tarafı ve köşeleri
+        AddObstacleCandidates(origin, curThreatDist, advance, needNew);
+
+        // Ek olarak çevredeki halkalar (doğal örtü: arazi, ağaç grupları)
         float angle0 = Random.Range(0f, 360f);
-        foreach (float r in new[] { 3f, 6f, 10f, 15f, 21f })
+        foreach (float r in new[] { 4f, 9f, 15f, 22f })
         {
-            int count = r < 8f ? 8 : 12;
+            int count = 10;
             for (int i = 0; i < count; i++)
             {
                 float a = (angle0 + i * 360f / count + r * 7f) * Mathf.Deg2Rad;
@@ -460,6 +480,43 @@ public partial class SoldierBrain
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Yakındaki engelleri tarar; her birinin tehdide göre arkasını (ve geniş engellerde iki köşesini) aday yapar.
+    /// Adaylar yine Consider ile doğrulanır (gerçekten koruyor mu, girilebilir mi).
+    /// </summary>
+    void AddObstacleCandidates(Vector3 origin, float curThreatDist, bool advance, bool needNew)
+    {
+        int n = Physics.OverlapSphereNonAlloc(origin + Vector3.up, 32f, nearbyColliders, ObstacleMask, QueryTriggerInteraction.Ignore);
+        for (int i = 0; i < n; i++)
+        {
+            Collider c = nearbyColliders[i];
+            if (!c || c.transform.IsChildOf(transform) || IsPlayerCollider(c) || c.GetComponentInParent<SoldierBrain>()) continue;
+            Bounds b = c.bounds;
+            if (b.size.x > 60f || b.size.z > 60f) continue;          // zemin / dev arazi parçası
+            if (b.max.y < origin.y + 0.85f) continue;                 // eğilmiş gövdeyi örtmeyecek kadar alçak
+            if (b.min.y > origin.y + 1.2f) continue;                  // havada (çatı, kule kabini)
+
+            Vector3 center = b.center;
+            center.y = origin.y;
+            Vector3 away = center - threatPos;
+            away.y = 0f;
+            if (away.sqrMagnitude < 0.01f) continue;
+            away.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, away);
+            // Kutunun bu yönlerdeki yarı genişliği
+            float depth = Mathf.Abs(b.extents.x * away.x) + Mathf.Abs(b.extents.z * away.z);
+            float width = Mathf.Abs(b.extents.x * right.x) + Mathf.Abs(b.extents.z * right.z);
+
+            Vector3 behind = center + away * (depth + 0.7f);
+            Consider(behind, origin, curThreatDist, advance, needNew);
+            if (width > 1.3f)
+            {
+                Consider(behind + right * (width - 0.6f), origin, curThreatDist, advance, needNew);
+                Consider(behind - right * (width - 0.6f), origin, curThreatDist, advance, needNew);
+            }
+        }
     }
 
     void Consider(Vector3 p, Vector3 origin, float curThreatDist, bool advance, bool needNew)
