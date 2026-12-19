@@ -28,6 +28,10 @@ public class BulletCamera : MonoBehaviour
     public Mode mode = Mode.Off;
     [Tooltip("Bu mesafeden yakın atışlarda sinematik açılmaz (metre).")]
     public float minDistance = 10f;
+    [Tooltip("Görevi bitiren son öldürmede, mod kapalı olsa bile sinematik aç.")]
+    public bool alwaysOnFinalKill = true;
+    [Tooltip("Son öldürme sinematiği için en kısa mesafe (metre).")]
+    public float finalKillMinDistance = 5f;
     [Tooltip("Sinematiği geçme tuşu (sol tık da geçer).")]
     public KeyCode skipKey = KeyCode.Space;
 
@@ -163,10 +167,12 @@ public class BulletCamera : MonoBehaviour
 
     // ==================================================================
     #region Public API
-    /// <summary>Bu atış için sinematik açılmalı mı?</summary>
-    public bool ShouldTrigger(bool didHit, RaycastHit hit, float distance)
+    /// <summary>Bu atış için sinematik açılmalı mı? finalKill: görevi bitiren son öldürme.</summary>
+    public bool ShouldTrigger(bool didHit, RaycastHit hit, float distance, bool finalKill = false)
     {
-        if (mode == Mode.Off || IsActive || GameTime.Paused) return false;
+        if (IsActive || GameTime.Paused) return false;
+        if (finalKill && alwaysOnFinalKill && distance >= finalKillMinDistance) return true;
+        if (mode == Mode.Off) return false;
         if (distance < minDistance) return false;
 
         if (mode == Mode.EnemyOnly)

@@ -1,0 +1,20 @@
+Silah sesleri - kaynaklar (hepsi CC0 / kamu malı, OpenGameArt.org)
+Kayıtlar kesildi, hizalandı ve oyun için işlendi (yankı, filtre, seviye).
+
+Gunshot, HeavyShot, SemiAutoShot, EnemyShot, SuppressedShot:
+  "The Free Firearm Sound Library" - https://opengameart.org/content/the-free-firearm-sound-library  (CC0)
+  Kullanılan kayıtlar (yakın kayıttaki patlama + aynı silahın uzak kaydındaki kuyruk üst üste bindirildi):
+    Gunshot        : Tikka T3 (.30-06), Springfield 1917 (.30-06) - sürgülü
+    HeavyShot      : Mosin Nagant (7.62x54R) + güçlendirilmiş bas
+    SemiAutoShot   : AR-15 (5.56), Norinco SKS (7.62x39)
+    EnemyShot      : Tikka, Mosin Nagant, SKS, Springfield 1917, Arisaka - uzak kayıtlar
+    SuppressedShot : Savage 10 (.300 Blackout), filtrelenmiş
+Bolt, DryFire:
+  "Equipment Clicks III" (gerçek sürgülü tüfek) - https://opengameart.org/content/equipment-clicks-iii  (CC0)
+MagOut, MagIn:
+  "Gun reload sounds" (SpringySpringo) - https://opengameart.org/content/gun-reload-sounds  (CC0, isim vermek istenirse hoş karşılanır)
+  "Gun reload sound effects" - https://opengameart.org/content/gun-reload-sound-effects  (CC0)
+
+Klasörde birden fazla dosya varsa oyun her seferinde rastgele birini çalar.
+Kendi seslerini eklemek için ilgili klasöre .wav/.ogg koyman yeterli.
+Pouch, CrossbowShot, CrossbowCock klasörü yoksa ses kodla üretilir (Sfx.cs).

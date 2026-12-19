@@ -1,0 +1,67 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// Hangi levelin oynandığını sahneler arası taşır ve level kilitlerini yönetir.
+/// Tüm leveller aynı oyun sahnesini (GameScene) kullanır; LevelDirector dünyayı seçili levele göre kurar.
+/// </summary>
+public static class LevelSession
+{
+    public const string GameSceneName = "GameScene";
+    public const string MenuSceneName = "MainMenu";
+    const string UnlockAllKey = "unlock_all_levels";
+
+    /// <summary>Ekipman: susturucu (cephanelikten satın alınıp takılır).</summary>
+    public static bool UseSuppressor
+    {
+        get => Progression.SuppressorEquipped;
+        set => Progression.SuppressorEquipped = value;
+    }
+
+    public static int CurrentIndex { get; private set; }
+    public static LevelInfo Current => LevelCatalog.Get(CurrentIndex);
+    public static bool HasNext => CurrentIndex + 1 < LevelCatalog.Count;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => CurrentIndex = 0;
+
+    public static bool UnlockAll
+    {
+        get => PlayerPrefs.GetInt(UnlockAllKey, 0) == 1;
+        set { PlayerPrefs.SetInt(UnlockAllKey, value ? 1 : 0); PlayerPrefs.Save(); }
+    }
+
+    /// <summary>Level açık mı? İlk level hep açık; diğerleri bir önceki tamamlanınca açılır.</summary>
+    public static bool IsUnlocked(int index)
+    {
+        if (index <= 0 || UnlockAll) return true;
+        return LevelProgress.IsCompleted(LevelCatalog.Get(index - 1).id);
+    }
+
+    public static void Play(int index)
+    {
+        CurrentIndex = Mathf.Clamp(index, 0, LevelCatalog.Count - 1);
+        LoadScene(GameSceneName);
+    }
+
+    public static void PlayNext()
+    {
+        if (HasNext) Play(CurrentIndex + 1);
+    }
+
+    public static void Restart() => LoadScene(GameSceneName);
+    public static void GoToMenu() => LoadScene(MenuSceneName);
+
+    static void LoadScene(string sceneName)
+    {
+        GameTime.SetPaused(false);
+        SceneManager.LoadScene(sceneName);
+    }
+
+    /// <summary>Tüm yıldızları ve kilitleri sıfırla.</summary>
+    public static void ResetProgress()
+    {
+        foreach (LevelInfo level in LevelCatalog.Levels) LevelProgress.ResetLevel(level.id);
+        UnlockAll = false;
+    }
+}

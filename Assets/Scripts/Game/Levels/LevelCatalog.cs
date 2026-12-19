@@ -1,0 +1,118 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>Levelin dünyası. Training = elle yapılmış GameScene; diğerleri koddan inşa edilir.</summary>
+public enum WorldTheme { Training, Desert, Snow, Harbor, NightBase }
+
+/// <summary>Bir levelin tüm tanımı: dünya, brifing ve görevler.</summary>
+public class LevelInfo
+{
+    public string id;
+    public string title;
+    public string worldName;
+    public string tagline;
+    public string briefing;
+    public WorldTheme theme;
+    public int seed;
+
+    // ---- Rüzgâr ----
+    /// <summary>Ortalama rüzgâr hızı (m/s).</summary>
+    public float windSpeed = 2f;
+    /// <summary>Hamle (dalgalanma) miktarı 0-1.</summary>
+    public float windGust = 0.3f;
+    /// <summary>Rüzgârın estiği yön (derece; 90 = soldan sağa, 270 = sağdan sola, oyuncu kuzeye bakarken).</summary>
+    public float windDirection = 90f;
+
+    // ---- Görevler ----
+    /// <summary>Tüm düşmanları temizle (zorunlu).</summary>
+    public bool eliminateAll;
+    /// <summary>VIP hedef sayısı (zorunlu "hedefi etkisiz hale getir").</summary>
+    public int vipTargets;
+    public string vipDescription = "Komutanı etkisiz hale getir";
+    /// <summary>Kaçış noktasına ulaş (zorunlu, diğer hedefler bitince açılır).</summary>
+    public bool extraction;
+    /// <summary>Zorunlu süre sınırı (saniye, 0 = yok).</summary>
+    public float requiredTimeLimit;
+
+    // ---- Bonuslar (her biri +1 yıldız) ----
+    public int bonusHeadshots;
+    public bool bonusNoAlarm;
+    public float bonusTimeLimit;
+
+    /// <summary>Kart ve detay panelinde gösterilen kısa görev özeti.</summary>
+    public IEnumerable<string> ObjectiveSummary()
+    {
+        if (vipTargets > 0) yield return vipTargets > 1 ? $"{vipTargets} hedefi etkisiz hale getir" : vipDescription;
+        if (eliminateAll) yield return "Tüm düşmanları etkisiz hale getir";
+        if (extraction) yield return "Kaçış noktasına ulaş";
+        if (requiredTimeLimit > 0f) yield return $"Süre sınırı: {Mathf.FloorToInt(requiredTimeLimit / 60f)}:{Mathf.FloorToInt(requiredTimeLimit % 60f):00}";
+        if (bonusHeadshots > 0) yield return $"BONUS: {bonusHeadshots} kafadan vuruş";
+        if (bonusNoAlarm) yield return "BONUS: Alarm çalmasın";
+        if (bonusTimeLimit > 0f) yield return $"BONUS: {Mathf.FloorToInt(bonusTimeLimit / 60f)}:{Mathf.FloorToInt(bonusTimeLimit % 60f):00} içinde bitir";
+    }
+}
+
+/// <summary>Oyundaki tüm leveller (sırayla açılır).</summary>
+public static class LevelCatalog
+{
+    public static readonly IReadOnlyList<LevelInfo> Levels = new List<LevelInfo>
+    {
+        new LevelInfo
+        {
+            id = "level_1", title = "İlk Işık", worldName = "Eğitim Sahası", theme = WorldTheme.Training, seed = 1,
+            tagline = "Temel eğitim. Nişan al, nefesini tut, tetiği yavaşça çek.",
+            briefing = "Düşman devriyeleri bölgeyi tuttu. Yüksek bir atış noktası bul ve tüm düşmanları etkisiz hale getir.\n" +
+                       "Sağ tık: dürbün   Tekerlek: yakınlaştırma   Q/E: sıfırlama   Shift: nefes tut   F: odaklan   R: şarjör   B: mermi kamerası\n" +
+                       "T: işaretle. Mermi uzakta düşer, rüzgârla sürüklenir. Gürültü olaylarında (SES MASKESİ) ateş edersen duyulmazsın.",
+            eliminateAll = true, bonusHeadshots = 3, bonusTimeLimit = 180f,
+            windSpeed = 2f, windGust = 0.3f, windDirection = 90f
+        },
+        new LevelInfo
+        {
+            id = "level_2", title = "Kum Fırtınası", worldName = "Çöl Karakolu", theme = WorldTheme.Desert, seed = 42,
+            tagline = "Kızgın güneşin altında, uzak bir karakol.",
+            briefing = "Kayalık sırttan karakolu gözetle. Gözcü kulelerindeki nöbetçilere dikkat: seni görürlerse alarm verirler.\n" +
+                       "Eğilerek (C) siperin arkasında saklanabilirsin. Dikkat: bir çatıda keskin nişancı var, dürbününün parlamasını ara.",
+            eliminateAll = true, bonusHeadshots = 4, bonusNoAlarm = true,
+            windSpeed = 5f, windGust = 0.6f, windDirection = 250f
+        },
+        new LevelInfo
+        {
+            id = "level_3", title = "Beyaz Sessizlik", worldName = "Kar Vadisi", theme = WorldTheme.Snow, seed = 7,
+            tagline = "Kar, sesleri yutar. Ama seni değil.",
+            briefing = "Kırmızı bereli komutan köyde koruma altında. Onu etkisiz hale getir ve tepenin arkasındaki kaçış noktasına ulaş.\n" +
+                       "Sis mesafeyi aldatır: dürbünle iyi gözlem yap.",
+            vipTargets = 1, vipDescription = "Komutanı etkisiz hale getir", extraction = true,
+            bonusNoAlarm = true, bonusTimeLimit = 240f,
+            windSpeed = 3f, windGust = 0.4f, windDirection = 100f
+        },
+        new LevelInfo
+        {
+            id = "level_4", title = "Paslı Liman", worldName = "Liman", theme = WorldTheme.Harbor, seed = 1337,
+            tagline = "Gün batarken konteynerlerin arasında gölgeler dolaşıyor.",
+            briefing = "Depo çatısından konteyner sahasını temizle. Konteynerlerin üstündeki gözcüleri öncelikle hallet.\n" +
+                       "Konteyner yığınlarından birinin tepesinde bir keskin nişancı bekliyor. Parlama görürsen eğil.",
+            eliminateAll = true, bonusHeadshots = 5, bonusNoAlarm = true,
+            windSpeed = 6.5f, windGust = 0.5f, windDirection = 275f
+        },
+        new LevelInfo
+        {
+            id = "level_5", title = "Gece Yarısı", worldName = "Dağ Üssü", theme = WorldTheme.NightBase, seed = 99,
+            tagline = "Projektörler dönüyor. Zaman daralıyor.",
+            briefing = "Üsteki iki subayı 5 dakika içinde etkisiz hale getir ve kaçış noktasına ulaş.\n" +
+                       "Projektör ışığına yakalanma: ışık seni görürse alarm çalar. Kulelerden birinde keskin nişancı var.",
+            vipTargets = 2, extraction = true, requiredTimeLimit = 300f,
+            bonusNoAlarm = true, bonusHeadshots = 3,
+            windSpeed = 2.5f, windGust = 0.3f, windDirection = 60f
+        },
+    };
+
+    public static int Count => Levels.Count;
+    public static LevelInfo Get(int index) => Levels[Mathf.Clamp(index, 0, Levels.Count - 1)];
+
+    public static int IndexOf(string id)
+    {
+        for (int i = 0; i < Levels.Count; i++) if (Levels[i].id == id) return i;
+        return -1;
+    }
+}
