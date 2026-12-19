@@ -262,6 +262,8 @@ public class Bullet : MonoBehaviour
         {
             IDamageable damageable = hit.collider.GetComponentInParent<IDamageable>();
             if (damageable != null) damageable.TakeDamage(finalDamage);
+            IImpactReceiver receiver = hit.collider.GetComponentInParent<IImpactReceiver>();
+            if (receiver != null) receiver.OnBulletHit(hit, dir, traveled);
         }
 
         // Fiziksel objeleri it (ölen düşman zaten kendi itmesini aldı)
@@ -318,6 +320,7 @@ public class Bullet : MonoBehaviour
     bool TryPenetrate(RaycastHit hit, Vector3 dir, EnemyHealth enemy)
     {
         if (penetrationLeft <= 0f) return false;
+        if (hit.collider.GetComponentInParent<SteelTarget>()) return false;   // çelik plaka mermiyi durdurur
 
         Vector3 exit;
         float cost;

@@ -21,6 +21,9 @@ public partial class SoldierBrain : MonoBehaviour
     public static float AlarmDelayMultiplier = 1f;
     public static float ProneDetectionMultiplier = 1f;
 
+    /// <summary>Pasif (atış poligonu hedefi): devriye gezer ama görmez, duymaz, karşılık vermez.</summary>
+    [System.NonSerialized] public bool Passive;
+
     [Header("Hareket")]
     public float walkSpeed = 1.5f;
     public float runSpeed = 4.2f;
@@ -190,6 +193,13 @@ public partial class SoldierBrain : MonoBehaviour
         if (dt <= 0f) return;
 
         FindPlayer();
+        if (Passive)
+        {
+            UpdatePatrol(dt);
+            Move(dt);
+            Animate(dt);
+            return;
+        }
         Perceive(dt);
 
         switch (state)
@@ -594,7 +604,7 @@ public partial class SoldierBrain : MonoBehaviour
     #region Olaylar
     void OnBulletImpact(Vector3 point)
     {
-        if (preview || !player) return;
+        if (preview || !player || Passive) return;
         if (anim && (point - transform.position).sqrMagnitude < 4f * 4f) anim.TriggerHit(); // irkilme
         OnNearMiss(point);   // bastırılma + atıcının yönünü kestirme
         if ((point - transform.position).sqrMagnitude < 8f * 8f)
@@ -603,7 +613,7 @@ public partial class SoldierBrain : MonoBehaviour
 
     void OnEnemyKilled(EnemyHealth dead, bool headshot)
     {
-        if (preview || !player || !dead || dead.gameObject == gameObject) return;
+        if (preview || !player || Passive || !dead || dead.gameObject == gameObject) return;
         Vector3 deadPos = dead.transform.position;
         float d = Vector3.Distance(deadPos, transform.position);
         if (d > 25f) return;
@@ -624,7 +634,7 @@ public partial class SoldierBrain : MonoBehaviour
     /// </summary>
     void OnGunshot(Vector3 position, float radius)
     {
-        if (preview || !player) return;
+        if (preview || !player || Passive) return;
         float d = Vector3.Distance(position, transform.position);
         if (d > radius) return;
 
@@ -641,7 +651,7 @@ public partial class SoldierBrain : MonoBehaviour
 
     void OnAlarm(Vector3 source)
     {
-        if (preview || !player) return;
+        if (preview || !player || Passive) return;
         if (state != State.Combat)
         {
             // Alarm çalınca herkes oyuncunun kabaca yerini öğrenir

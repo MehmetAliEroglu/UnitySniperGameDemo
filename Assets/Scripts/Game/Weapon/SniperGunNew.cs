@@ -109,7 +109,7 @@ public class SniperGunNew : MonoBehaviour
     [Tooltip("Rüzgârın mermiyi sürükleme oranı (rüzgâr m/s başına yanal ivme).")]
     [SerializeField] float windEffect = 1f;
     [Tooltip("Seçilebilir sıfırlama mesafeleri (m). E / Q (veya PageUp / PageDown) ile değişir.")]
-    [SerializeField] float[] zeroDistances = { 100f, 150f, 200f, 250f, 300f, 400f, 500f, 600f };
+    [SerializeField] float[] zeroDistances = { 100f, 150f, 200f, 250f, 300f, 400f, 500f, 600f, 700f, 800f, 1000f };
     [SerializeField] KeyCode zeroUpKey = KeyCode.E;
     [SerializeField] KeyCode zeroDownKey = KeyCode.Q;
 
@@ -143,6 +143,8 @@ public class SniperGunNew : MonoBehaviour
     public int MagazineSize => magazineSize;
     public int ReserveAmmo => infiniteReserve ? 999 : reserveAmmo;
     public bool InfiniteReserve => infiniteReserve;
+    /// <summary>Sınırsız yedek mermi (atış poligonu).</summary>
+    public void SetInfiniteReserve(bool value) => infiniteReserve = value;
     public bool IsReloading => reloading;
     public float ReloadProgress => reloading ? 1f - reloadTimer / Mathf.Max(0.01f, reloadTime) : 0f;
 

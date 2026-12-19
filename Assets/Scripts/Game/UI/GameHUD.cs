@@ -58,7 +58,7 @@ public class GameHUD : MonoBehaviour
     RectTransform ballisticRoot;
     readonly List<(Image line, TextMeshProUGUI label)> dropTicks = new List<(Image, TextMeshProUGUI)>();
     TextMeshProUGUI scopeReadout, hipReadout;
-    static readonly float[] TickDistances = { 100f, 200f, 300f, 400f, 500f, 600f };
+    static readonly float[] TickDistances = { 100f, 200f, 300f, 400f, 500f, 600f, 800f, 1000f };
 
     // Can barı (sahnedeki tasarım ya da yedek) ve dürbün nefes/odak barları
     RectTransform healthFill;

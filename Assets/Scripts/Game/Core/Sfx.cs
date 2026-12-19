@@ -22,7 +22,9 @@ public static class Sfx
     public static AudioClip Hitmarker => hitmarker ? hitmarker : hitmarker = MakeTick("Hitmarker", 1900f, 3100f, 0.11f, 45f);
     public static AudioClip Kill => kill ? kill : kill = MakeKill();
     public static AudioClip Bolt => File("Bolt") ?? (bolt ? bolt : bolt = MakeBolt());
-    static AudioClip magOut, magIn, pouch, crossbowCock;
+    static AudioClip magOut, magIn, pouch, crossbowCock, steel;
+    /// <summary>Çelik hedef "çın"ı: uzun çınlayan metal plaka.</summary>
+    public static AudioClip SteelDing => steel ? steel : steel = MakeSteel();
     /// <summary>Şarjör mandalı + şarjörün kayarak çıkması.</summary>
     public static AudioClip MagOut => File("MagOut") ?? (magOut ? magOut : magOut = MakeMagOut());
     /// <summary>Kısa sürtünme + tok metalik oturma + mandal kilidi (oturma anı klibin 0,07. saniyesinde).</summary>
@@ -275,6 +277,48 @@ public static class Sfx
     {
         int t1 = (int)(Rate * 0.011f), t2 = (int)(Rate * 0.023f);
         for (int i = d.Length - 1; i >= t2; i--) d[i] += d[i - t1] * gain + d[i - t2] * gain * 0.6f;
+    }
+
+    static AudioClip MakeSteel()
+    {
+        // Çelik plakanın uyumsuz titreşim modları: uzun, yavaşça sönen çınlama + ilk vuruşun "tak"ı
+        int n = (int)(Rate * 1.6f);
+        var d = new float[n];
+        float[] freqs = { 620f, 1180f, 1735f, 2630f, 3410f, 4870f };
+        float[] amps = { 0.5f, 1f, 0.75f, 0.5f, 0.35f, 0.2f };
+        float[] decay = { 2.2f, 3f, 3.8f, 5f, 6.5f, 9f };
+        float lp = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)Rate;
+            float s = 0f;
+            for (int k = 0; k < freqs.Length; k++)
+                s += Mathf.Sin(2f * Mathf.PI * freqs[k] * t + k) * Mathf.Exp(-t * decay[k]) * amps[k];
+            float nz = Noise();
+            lp += (nz - lp) * 0.5f;
+            s += (nz - lp) * Mathf.Exp(-t * 300f) * 1.2f;                 // çarpma anı
+            d[i] = s * Mathf.Clamp01(t / 0.001f);
+        }
+        return Create("SteelDing", d);
+    }
+
+    /// <summary>Konumlu ses, gecikmeli (uzaktaki çeliğin sesi ışıktan sonra gelir).</summary>
+    public static void Play3DDelayed(AudioClip clip, Vector3 position, float delay, float volume = 1f, float minDistance = 5f, float maxDistance = 250f)
+    {
+        if (!clip) return;
+        var go = new GameObject("Sfx3D");
+        go.transform.position = position;
+        var src = go.AddComponent<AudioSource>();
+        src.clip = clip;
+        src.volume = volume;
+        src.spatialBlend = 1f;
+        src.rolloffMode = AudioRolloffMode.Logarithmic;
+        src.minDistance = minDistance;
+        src.maxDistance = maxDistance;
+        src.dopplerLevel = 0f;
+        src.pitch = UnityEngine.Random.Range(0.97f, 1.03f);
+        src.PlayDelayed(Mathf.Max(0f, delay));
+        UnityEngine.Object.Destroy(go, delay + clip.length / Mathf.Max(0.1f, src.pitch) + 0.2f);
     }
 
     static AudioClip MakeMagOut()

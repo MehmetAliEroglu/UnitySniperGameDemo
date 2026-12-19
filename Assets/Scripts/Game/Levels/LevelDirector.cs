@@ -58,7 +58,7 @@ public static class LevelDirector
         SoldierBrain.PlayerDetectionMultiplier = Career.DetectionMultiplier;
         SoldierBrain.AlarmDelayMultiplier = Career.AlarmDelayMultiplier;
         SoldierBrain.ProneDetectionMultiplier = Career.ProneDetectionMultiplier;
-        CareerTracker.Create();
+        if (!info.sandbox) CareerTracker.Create();   // poligonda XP/meydan okuma çiftliği olmasın
 
         if (player)
         {
@@ -76,7 +76,7 @@ public static class LevelDirector
         mission.useLevelSession = true;
 
         Wind.Create(info.windSpeed, info.windGust, info.windDirection);
-        SoundMasking.Create(info.theme);
+        if (!info.sandbox) SoundMasking.Create(info.theme);
         MusicDirector.Create(info.theme, false);
         AmbienceDirector.Create(info.theme, info.theme == WorldTheme.NightBase ? new Vector3(0f, 0f, 150f) : (Vector3?)null);
         if (player) EnemyTag.HideLayerFrom(player.playerCamera);   // işaret ikonları sadece haritada
@@ -112,6 +112,9 @@ public static class LevelDirector
             convoy = Convoy.Create(layout.convoy, layout.style, root.transform, layout.sightRange);
             if (convoy.Vip) vips.Add(convoy.Vip);
         }
+
+        // Atış poligonu / serbest mod
+        if (layout.range != null) RangeDirector.Create(layout.range, layout.style, root.transform, layout.sightRange);
 
         // Hayatta kalma: dalga yöneticisi
         if (layout.survival != null)

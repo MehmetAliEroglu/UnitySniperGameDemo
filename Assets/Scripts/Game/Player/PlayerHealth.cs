@@ -13,6 +13,8 @@ public class PlayerHealth : MonoBehaviour, IDamageable
     public float regenRate = 22f;
 
     public float Current { get; private set; }
+    /// <summary>Hasar almaz (atış poligonu ayarı).</summary>
+    [System.NonSerialized] public bool invulnerable;
     public float Normalized => Current / Mathf.Max(1f, maxHealth);
     public bool IsDead { get; private set; }
 
@@ -51,7 +53,7 @@ public class PlayerHealth : MonoBehaviour, IDamageable
 
     public void TakeDamage(float amount, Vector3 from)
     {
-        if (IsDead || amount <= 0f) return;
+        if (IsDead || amount <= 0f || invulnerable) return;
         if (controller && controller.isControllingBullet) return;
         if (MissionManager.Instance && !MissionManager.Instance.IsPlaying) return;
 

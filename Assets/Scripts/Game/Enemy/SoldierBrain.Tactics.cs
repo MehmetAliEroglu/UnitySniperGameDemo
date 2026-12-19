@@ -109,6 +109,7 @@ public partial class SoldierBrain
     /// <summary>Telsiz: arkadaşı oyuncuyu gördü, kısa gecikmeyle (ve biraz hatayla) haber verir.</summary>
     void ReceiveIntel(Vector3 pos, Vector3 eye, float delay)
     {
+        if (Passive) return;
         if (intelPending && intelAt <= Time.time + delay) return;
         intelPending = true;
         intelPos = pos;

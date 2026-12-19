@@ -42,4 +42,6 @@ public class WorldLayout
     public ConvoyPlan convoy;
     /// <summary>Hayatta kalma modu: savunulan tepe, doğma noktaları (yoksa null).</summary>
     public SurvivalPlan survival;
+    /// <summary>Atış poligonu (yoksa null).</summary>
+    public RangePlan range;
 }

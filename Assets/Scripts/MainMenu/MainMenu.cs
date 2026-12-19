@@ -234,6 +234,7 @@ public partial class MainMenu : MonoBehaviour
         UIKit.Button(col, "GÖREV SEÇ", () => ShowView(levelView), new Vector2(420f, 64f));
         int bestWave = Mathf.RoundToInt(Career.Record("best_wave"));
         UIKit.Button(col, bestWave > 0 ? $"HAYATTA KAL  ·  REKOR {bestWave}. DALGA" : "HAYATTA KAL", () => LevelSession.PlaySurvival(), new Vector2(420f, 64f), 21f);
+        UIKit.Button(col, "ATIŞ POLİGONU", () => LevelSession.PlaySandbox(), new Vector2(420f, 64f));
         UIKit.Button(col, "CEPHANELİK", () => OpenArmory(mainView), new Vector2(420f, 64f));
         UIKit.Button(col, "KARİYER", () => ShowView(careerView), new Vector2(420f, 64f));
         UIKit.Button(col, "AYARLAR", () => ShowView(settingsView), new Vector2(420f, 64f));
