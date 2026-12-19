@@ -10,7 +10,7 @@ using UnityEngine;
 /// - Arkadaşının vurulduğunu GÖRÜRSE kısa süre sonra alarm verir (önce onu vurursan alarm çalmaz).
 /// - Silah sesini yakından duyarsa (veya alarm çalarsa) doğrudan çatışmaya girer ve ateş eder.
 /// </summary>
-public class SoldierBrain : MonoBehaviour
+public partial class SoldierBrain : MonoBehaviour
 {
     public enum State { Patrol, Suspicious, Alert, Combat }
 
@@ -89,9 +89,7 @@ public class SoldierBrain : MonoBehaviour
     bool moving, running, crouched;
     float crouchBlend;
     float witnessTimer;
-    float fireTimer, engagedTime, reactionTimer;
-    float peekTimer;
-    bool peeking;
+    float engagedTime, reactionTimer;
     float alarmTimer;
     float blockedTimer;
     readonly RaycastHit[] castHits = new RaycastHit[8];
@@ -120,6 +118,7 @@ public class SoldierBrain : MonoBehaviour
         All.Clear();
         coverPoints.Clear();
         takenCover.Clear();
+        claims.Clear();
     }
 
     /// <summary>Seviyenin siper noktaları (WorldBuilder belirler).</summary>
@@ -151,7 +150,6 @@ public class SoldierBrain : MonoBehaviour
         var rb = gameObject.AddComponent<Rigidbody>();
         rb.isKinematic = true;   // hareketli collider: fizik motoru için doğru yöntem
 
-        fireTimer = Random.Range(fireInterval.x, fireInterval.y);
         waitTimer = Random.Range(0f, 2f);
     }
 
@@ -324,6 +322,7 @@ public class SoldierBrain : MonoBehaviour
     {
         state = s;
         stateTimer = 0f;
+        if (s == State.Patrol || s == State.Suspicious) ResetTactics();
     }
 
     void UpdatePatrol(float dt)
@@ -375,8 +374,7 @@ public class SoldierBrain : MonoBehaviour
     void UpdateAlert(float dt)
     {
         stateTimer += dt;
-        GoToCoverOrHold();
-        lookYaw = YawTo(lastKnownPlayerPos);
+        UpdateTactics(dt, false);   // tehdide göre siper al, peek ile tara
 
         if (stateTimer > 30f && awareness < 0.2f)
         {
@@ -390,36 +388,8 @@ public class SoldierBrain : MonoBehaviour
     void UpdateCombat(float dt)
     {
         if (IsSniper) { UpdateSniperCombat(dt); return; }
-        engagedTime += dt;
-        GoToCoverOrHold();
-        lookYaw = YawTo(lastKnownPlayerPos);
-
-        // Siperdeyken: bir süre eğilir, sonra kafasını çıkarıp ateş eder (peek döngüsü)
-        if (!moving && hasCover)
-        {
-            peekTimer -= dt;
-            if (peekTimer <= 0f)
-            {
-                peeking = !peeking;
-                peekTimer = peeking ? Random.Range(2.5f, 4.5f) : Random.Range(1.5f, 3.5f);
-            }
-            crouched = !peeking;
-        }
-        else crouched = false;
-
-        if (preview || !player || moving) return;
-
-        if (canSeePlayer && playerDistance <= shootRange)
-        {
-            if (reactionTimer > 0f) { reactionTimer -= dt; return; }
-            fireTimer -= dt;
-            if (fireTimer <= 0f)
-            {
-                Fire();
-                fireTimer = Random.Range(fireInterval.x, fireInterval.y);
-            }
-        }
-        else reactionTimer = 0.6f;
+        // Siper - peek - ateş - yer değiştir; destek bastırır, kuşatıcı ilerler (SoldierBrain.Tactics.cs)
+        UpdateTactics(dt, true);
     }
 
     // =====================================================================
@@ -620,8 +590,9 @@ public class SoldierBrain : MonoBehaviour
     {
         if (preview || !player) return;
         if (anim && (point - transform.position).sqrMagnitude < 4f * 4f) anim.TriggerHit(); // irkilme
+        OnNearMiss(point);   // bastırılma + atıcının yönünü kestirme
         if ((point - transform.position).sqrMagnitude < 8f * 8f)
-            Alert(player.transform.position + Random.insideUnitSphere * 25f);
+            Alert(threatPos);
     }
 
     void OnEnemyKilled(EnemyHealth dead, bool headshot)
@@ -631,7 +602,9 @@ public class SoldierBrain : MonoBehaviour
         float d = Vector3.Distance(deadPos, transform.position);
         if (d > 25f) return;
 
-        Alert(player.transform.position + Random.insideUnitSphere * 20f);
+        AddSuppression(0.6f * (1f - d / 25f));      // yanındaki arkadaşı vuruldu: başını eğer
+        ReportThreat(player.transform.position, playerEye.position, Vector3.Distance(player.transform.position, transform.position) * 0.15f, false);
+        Alert(threatPos);
 
         // Arkadaşının düştüğünü gördüyse alarm vermek üzere
         Vector3 to = deadPos - transform.position; to.y = 0f;
@@ -649,15 +622,14 @@ public class SoldierBrain : MonoBehaviour
         float d = Vector3.Distance(position, transform.position);
         if (d > radius) return;
 
+        // Sesin kabaca nereden geldiğini tahmin eder (uzaklaştıkça hata büyür)
+        ReportThreat(position, position + Vector3.up * 1.2f, d * 0.12f, false);
         if (d < Mathf.Min(radius * 0.3f, Mathf.Max(hearingRange, 35f)))
         {
             EnterCombat(false);
             return;
         }
-
-        // Uzaktan: sesin kabaca nereden geldiğini tahmin eder (uzaklaştıkça hata büyür)
-        Vector3 guess = position + Vector3.ProjectOnPlane(Random.insideUnitSphere, Vector3.up) * d * 0.2f;
-        Alert(guess);
+        Alert(threatPos);
         awareness = Mathf.Max(awareness, 0.5f);
     }
 
@@ -668,7 +640,7 @@ public class SoldierBrain : MonoBehaviour
         {
             // Alarm çalınca herkes oyuncunun kabaca yerini öğrenir
             awareness = 1f;
-            lastKnownPlayerPos = player.transform.position;
+            ReportThreat(player.transform.position, playerEye.position, 12f, false);
             SetState(State.Combat);
             reactionTimer = Random.Range(0.5f, 2f);
         }
@@ -724,6 +696,7 @@ public class SoldierBrain : MonoBehaviour
 
     void ReleaseCover()
     {
+        ReleaseTacticalCover();
         if (coverIndex >= 0) takenCover.Remove(coverIndex);
         coverIndex = -1;
         hasCover = false;
@@ -838,6 +811,15 @@ public class SoldierBrain : MonoBehaviour
     void OnPathBlocked()
     {
         blockedTimer = 0f;
+        if (tactic == Tactic.Relocate)
+        {
+            // Siper yolu kapalı: burayı bir daha seçme, yeni karar ver
+            failedCover = tacCover;
+            ReleaseTacticalCover();
+            tactic = Tactic.None;
+            moving = false;
+            return;
+        }
         if (hasCover)
         {
             // Siper yolu kapalı: siperi bırak, olduğu yerde kal
@@ -898,7 +880,8 @@ public class SoldierBrain : MonoBehaviour
         {
             // Nişancı: mesafeden az etkilenir; eğilmek ve hareket etmek kurtarır
             accuracy = baseAccuracy;
-            if (player.IsCrouched) accuracy *= 0.5f;
+            if (player.IsProne) accuracy *= 0.45f;
+            else if (player.IsCrouched) accuracy *= 0.5f;
             if (player.Velocity.sqrMagnitude > 4f) accuracy *= 0.6f;
             accuracy = Mathf.Clamp(accuracy, 0.1f, 0.9f);
         }
@@ -906,7 +889,9 @@ public class SoldierBrain : MonoBehaviour
         {
             accuracy = baseAccuracy * Mathf.Clamp01(1.15f - d / shootRange);
             accuracy *= 1f + Mathf.Min(engagedTime * 0.03f, 0.5f);           // zamanla isabet artar
-            if (player.IsCrouched) accuracy *= 0.55f;
+            if (player.IsProne) accuracy *= 0.4f;
+            else if (player.IsCrouched) accuracy *= 0.55f;
+            accuracy *= 1f - suppression * 0.6f;                              // bastırılmışken isabetsiz
             if (player.Velocity.sqrMagnitude > 9f) accuracy *= 0.7f;
             accuracy = Mathf.Clamp(accuracy, 0.04f, 0.65f);
         }
