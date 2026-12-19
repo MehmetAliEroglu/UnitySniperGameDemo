@@ -52,6 +52,13 @@ public static class LevelDirector
         SniperGunNew gun = Object.FindAnyObjectByType<SniperGunNew>();
         if (gun) gun.ApplyLoadout(loadout);
         if (player && !Mathf.Approximately(loadout.breathMultiplier, 1f)) player.MultiplyBreath(loadout.breathMultiplier);
+        if (player && loadout.swayMultiplier > 0f) player.scopeSwayAmount *= loadout.swayMultiplier;
+
+        // Kariyer: gizlilik yetenekleri düşman algısını etkiler; görev boyunca XP/meydan okuma takibi
+        SoldierBrain.PlayerDetectionMultiplier = Career.DetectionMultiplier;
+        SoldierBrain.AlarmDelayMultiplier = Career.AlarmDelayMultiplier;
+        SoldierBrain.ProneDetectionMultiplier = Career.ProneDetectionMultiplier;
+        if (!info.sandbox) CareerTracker.Create();   // poligonda XP/meydan okuma çiftliği olmasın
 
         if (player)
         {
@@ -69,7 +76,7 @@ public static class LevelDirector
         mission.useLevelSession = true;
 
         Wind.Create(info.windSpeed, info.windGust, info.windDirection);
-        SoundMasking.Create(info.theme);
+        if (!info.sandbox) SoundMasking.Create(info.theme);
         MusicDirector.Create(info.theme, false);
         AmbienceDirector.Create(info.theme, info.theme == WorldTheme.NightBase ? new Vector3(0f, 0f, 150f) : (Vector3?)null);
         if (player) EnemyTag.HideLayerFrom(player.playerCamera);   // işaret ikonları sadece haritada
@@ -98,7 +105,25 @@ public static class LevelDirector
             if (spawn.isVip) vips.Add(soldier.GetComponent<EnemyHealth>());
         }
 
-        ConfigureObjectives(mission, info, layout, vips);
+        // Hareketli hedef: konvoy (komutan araçta)
+        Convoy convoy = null;
+        if (layout.convoy != null)
+        {
+            convoy = Convoy.Create(layout.convoy, layout.style, root.transform, layout.sightRange);
+            if (convoy.Vip) vips.Add(convoy.Vip);
+        }
+
+        // Atış poligonu / serbest mod
+        if (layout.range != null) RangeDirector.Create(layout.range, layout.style, root.transform, layout.sightRange);
+
+        // Hayatta kalma: dalga yöneticisi
+        if (layout.survival != null)
+        {
+            mission.survivalMode = true;
+            SurvivalDirector.Create(layout.survival, layout.style, root.transform, layout.sightRange);
+        }
+
+        ConfigureObjectives(mission, info, layout, vips, convoy);
 
         if (layout.weather != WeatherFX.Kind.None && player && player.playerCamera)
             WeatherFX.Create(layout.weather, player.playerCamera.transform);
@@ -133,7 +158,7 @@ public static class LevelDirector
     }
 
     /// <summary>Görev objesindeki eski görevleri kapatıp levelin görevlerini ekler.</summary>
-    static void ConfigureObjectives(MissionManager mission, LevelInfo info, WorldLayout layout, List<EnemyHealth> vips)
+    static void ConfigureObjectives(MissionManager mission, LevelInfo info, WorldLayout layout, List<EnemyHealth> vips, Convoy convoy = null)
     {
         foreach (Objective o in mission.GetComponentsInChildren<Objective>(true)) o.enabled = false;
         GameObject host = mission.gameObject;
@@ -144,6 +169,9 @@ public static class LevelDirector
             t.targets = vips.ToArray();
             t.description = vips.Count > 1 ? $"{vips.Count} subayı etkisiz hale getir" : info.vipDescription;
         }
+
+        if (convoy) host.AddComponent<ConvoyEscapeObjective>().convoy = convoy;
+        if (info.survival) host.AddComponent<SurvivalObjective>();
 
         if (info.eliminateAll) host.AddComponent<EliminateAllObjective>();
 

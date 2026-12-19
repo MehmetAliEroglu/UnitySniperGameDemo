@@ -28,6 +28,17 @@ public class Wind : MonoBehaviour
         return wind;
     }
 
+    /// <summary>Çalışırken rüzgârı değiştirir (atış poligonu ayarları). Rüzgâr yoksa oluşturur.</summary>
+    public static void Adjust(float speed, float direction, float gust)
+    {
+        Wind w = FindAnyObjectByType<Wind>();
+        if (!w) { Create(speed, gust, direction); return; }
+        w.baseSpeed = Mathf.Max(0f, speed);
+        w.baseDirection = direction;
+        w.gustiness = Mathf.Clamp01(gust);
+        w.Sample(Time.time);
+    }
+
     void Update() => Sample(Time.time);
 
     void Sample(float time)

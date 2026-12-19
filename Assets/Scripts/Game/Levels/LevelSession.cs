@@ -19,11 +19,34 @@ public static class LevelSession
     }
 
     public static int CurrentIndex { get; private set; }
-    public static LevelInfo Current => LevelCatalog.Get(CurrentIndex);
-    public static bool HasNext => CurrentIndex + 1 < LevelCatalog.Count;
+    /// <summary>Hayatta kalma modu oynanıyor mu? (Tekrar oyna da aynı modda kalır.)</summary>
+    public static bool IsSurvival { get; private set; }
+    /// <summary>Atış poligonu / serbest mod oynanıyor mu?</summary>
+    public static bool IsSandbox { get; private set; }
+    public static LevelInfo Current => IsSandbox ? LevelCatalog.Range : IsSurvival ? LevelCatalog.Survival : LevelCatalog.Get(CurrentIndex);
+    public static bool HasNext => !IsSurvival && !IsSandbox && CurrentIndex + 1 < LevelCatalog.Count;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    static void ResetStatics() => CurrentIndex = 0;
+    static void ResetStatics()
+    {
+        CurrentIndex = 0;
+        IsSurvival = false;
+        IsSandbox = false;
+    }
+
+    public static void PlaySurvival()
+    {
+        IsSurvival = true;
+        IsSandbox = false;
+        LoadScene(GameSceneName);
+    }
+
+    public static void PlaySandbox()
+    {
+        IsSandbox = true;
+        IsSurvival = false;
+        LoadScene(GameSceneName);
+    }
 
     public static bool UnlockAll
     {
@@ -40,6 +63,8 @@ public static class LevelSession
 
     public static void Play(int index)
     {
+        IsSurvival = false;
+        IsSandbox = false;
         CurrentIndex = Mathf.Clamp(index, 0, LevelCatalog.Count - 1);
         LoadScene(GameSceneName);
     }

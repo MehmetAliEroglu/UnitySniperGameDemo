@@ -45,16 +45,34 @@ public class MissionUI : MonoBehaviour
 
     float refreshTimer;
 
+    // Kariyer paneli (sonuç ekranının sağında)
+    RectTransform careerPanel, careerBarFill;
+    TextMeshProUGUI careerRank, careerXp, careerLevelUp, careerLines, careerExtra;
+    CareerResult careerResult;
+    int careerLevelShown;
+
+    static MissionUI current;
+
     public static MissionUI Create(MissionManager mission)
     {
         var go = new GameObject("MissionUI");
         var ui = go.AddComponent<MissionUI>();
         ui.Build(mission);
+        current = ui;
         return ui;
+    }
+
+    /// <summary>Ekranın ortasında kısa bir duyuru gösterir (sıraya girer). Görev olayları için.</summary>
+    public static void Announce(string text)
+    {
+        if (!current) return;
+        current.toastQueue.Enqueue(text);
+        Sfx.PlayUI(Sfx.TagPing, 0.45f);
     }
 
     void OnDestroy()
     {
+        if (current == this) current = null;
         if (!mission) return;
         mission.ObjectivesChanged -= RefreshObjectives;
         mission.ObjectiveResolved -= OnObjectiveResolved;
@@ -74,6 +92,7 @@ public class MissionUI : MonoBehaviour
         BuildToast();
         BuildPause();
         BuildResult();
+        BuildCareerPanel();
 
         mission.ObjectivesChanged += RefreshObjectives;
         mission.ObjectiveResolved += OnObjectiveResolved;
@@ -148,14 +167,112 @@ public class MissionUI : MonoBehaviour
 
         var help = UIKit.Text(card,
             $"<color={GoldHex}>KONTROLLER</color>\n" +
-            "WASD hareket  ·  Shift koş  ·  C eğil  ·  Boşluk zıpla\n" +
+            "WASD hareket  ·  Shift koş  ·  C eğil  ·  Z yüzüstü yat (iki ayak)  ·  Boşluk zıpla\n" +
             "Sağ tık dürbün  ·  Shift (dürbünde) nefes tut  ·  F odaklan\n" +
             "Sol tık ateş  ·  R şarjör  ·  B mermi kamerası  ·  M harita\n" +
             "Dürbünde fare tekerleği: yakınlaştırma (4x-12x)  ·  Q/E: sıfırlama mesafesi\n" +
             "Dürbündeki çentikler (2, 3, 4…) o mesafede merminin düşeceği yeri gösterir, rüzgâr dahil\n" +
-            "Dürbünde T / orta tık: düşmanı işaretle  ·  SES MASKESİ sırasında atışlar duyulmaz",
+            "Dürbünde T / orta tık: düşmanı işaretle  ·  SES MASKESİ sırasında atışlar duyulmaz\n" +
+            "Dürbünsüz atış isabetsizdir; dürbüne girince yarım saniye bekle, mermi tam nişangâha gitsin",
             18f, UIKit.TextDim, TextAlignmentOptions.Center);
         help.lineSpacing = 10f;
+    }
+
+    void BuildCareerPanel()
+    {
+        Transform resultRoot = resultGroup.transform;
+        careerPanel = UIKit.Rect("Career", resultRoot, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-40f, 0f), new Vector2(450f, 0f));
+        careerPanel.gameObject.AddComponent<Image>().color = UIKit.PanelDark;
+        var layout = UIKit.VerticalLayout(careerPanel.gameObject, 30, 10f);
+        layout.padding = new RectOffset(30, 30, 26, 28);
+
+        var title = UIKit.Text(careerPanel, "KARİYER", 18f, UIKit.Gold, TextAlignmentOptions.Left, true);
+        title.characterSpacing = 8f;
+        careerRank = UIKit.Text(careerPanel, "", 32f, Color.white, TextAlignmentOptions.Left, true);
+
+        RectTransform bar = UIKit.Rect("XpBar", careerPanel);
+        UIKit.Layout(bar, 14f);
+        bar.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.1f);
+        careerBarFill = UIKit.Rect("Fill", bar);
+        careerBarFill.anchorMin = Vector2.zero;
+        careerBarFill.anchorMax = new Vector2(0f, 1f);
+        careerBarFill.offsetMin = careerBarFill.offsetMax = Vector2.zero;
+        careerBarFill.gameObject.AddComponent<Image>().color = UIKit.Gold;
+
+        careerXp = UIKit.Text(careerPanel, "", 17f, UIKit.TextDim, TextAlignmentOptions.Left);
+        careerLevelUp = UIKit.Text(careerPanel, "", 26f, UIKit.Gold, TextAlignmentOptions.Left, true);
+        careerLines = UIKit.Text(careerPanel, "", 17f, Color.white, TextAlignmentOptions.Left);
+        careerLines.lineSpacing = 6f;
+        careerExtra = UIKit.Text(careerPanel, "", 17f, Color.white, TextAlignmentOptions.Left);
+        careerExtra.lineSpacing = 6f;
+        careerPanel.gameObject.SetActive(false);
+    }
+
+    void ShowCareer()
+    {
+        careerResult = CareerTracker.LastResult;
+        careerPanel.gameObject.SetActive(careerResult != null);
+        if (careerResult == null) return;
+        CareerResult r = careerResult;
+        careerLevelShown = r.levelBefore;
+        careerLevelUp.text = "";
+
+        var lines = new StringBuilder();
+        foreach (var (label, xp) in r.lines)
+        {
+            if (lines.Length > 0) lines.Append('\n');
+            lines.Append(xp > 0 ? $"{label}<pos=78%><color={GoldHex}>+{xp}</color>" : $"<color={GreyHex}>{label}</color>");
+        }
+        careerLines.text = lines.ToString();
+
+        var extra = new StringBuilder();
+        if (!string.IsNullOrEmpty(r.weaponName))
+        {
+            int max = Career.MasteryThresholds.Length;
+            if (r.masteryAfter > r.masteryBefore)
+                extra.Append($"<color={GoldHex}>{r.weaponName} USTALIĞI {r.masteryAfter}</color>\n<size=15><color={GreyHex}>Açıldı: {Career.MasteryRewards[r.masteryAfter - 1]}</color></size>");
+            else if (r.masteryAfter < max)
+                extra.Append($"<color={GreyHex}>{r.weaponName} ustalığı {r.masteryAfter}  ·  {r.masteryPointsAfter}/{Career.MasteryThresholds[r.masteryAfter]}</color>");
+            else
+                extra.Append($"<color={GreyHex}>{r.weaponName}: en yüksek ustalık</color>");
+        }
+        foreach (ChallengeDef c in r.challenges)
+            extra.Append($"\n<color={GreenHex}>■ {c.name}</color> <size=15><color={GreyHex}>{c.description}</color></size>");
+        foreach (string rec in r.records)
+            extra.Append($"\n<color={GoldHex}>YENİ REKOR</color>  {rec}");
+        careerExtra.text = extra.ToString();
+        UpdateCareerBar(r.xpBefore);
+    }
+
+    void UpdateCareerBar(int xp)
+    {
+        int level = Career.LevelFor(xp);
+        careerRank.text = $"{Career.RankName(level)}  <size=18><color={GreyHex}>seviye {level}</color></size>";
+        float fill = Career.LevelProgress(xp);
+        careerBarFill.anchorMax = new Vector2(fill, 1f);
+        string next = level >= Career.MaxLevel ? "en yüksek rütbe" : $"{xp - Career.XpForLevel(level):N0} / {Career.XpForLevel(level + 1) - Career.XpForLevel(level):N0} XP";
+        careerXp.text = $"{next}   <color={GoldHex}>+{careerResult.xpGained:N0} XP</color>";
+    }
+
+    void AnimateCareer()
+    {
+        if (careerResult == null) return;
+        CareerResult r = careerResult;
+        float t = Mathf.Clamp01((resultTime - 1.4f) / 1.8f);
+        t = 1f - (1f - t) * (1f - t);
+        int xp = Mathf.RoundToInt(Mathf.Lerp(r.xpBefore, r.xpAfter, t));
+        UpdateCareerBar(xp);
+
+        int level = Career.LevelFor(xp);
+        if (level > careerLevelShown)
+        {
+            careerLevelShown = level;
+            int gained = level - r.levelBefore;
+            careerLevelUp.text = $"RÜTBE ATLADIN!\n<size=18><color=#FFFFFF>+{gained} yetenek puanı  ·  ana menü → KARİYER</color></size>";
+            Sfx.PlayUI(Sfx.Star, 0.8f);
+        }
+        if (careerLevelUp.text.Length > 0)
+            careerLevelUp.transform.localScale = Vector3.one * (1f + 0.06f * Mathf.Sin(Time.unscaledTime * 5f));
     }
 
     void BuildResult()
@@ -306,6 +423,15 @@ public class MissionUI : MonoBehaviour
         resultHeader.text = success ? "GÖREV TAMAMLANDI" : "GÖREV BAŞARISIZ";
         resultHeader.color = success ? UIKit.Gold : UIKit.Red;
         resultSubtitle.text = success ? mission.missionTitle : $"{mission.missionTitle}  ·  {mission.FailReason}";
+        if (mission.survivalMode)
+        {
+            SurvivalDirector d = SurvivalDirector.Instance;
+            int waves = d ? d.WavesCompleted : 0;
+            int best = Mathf.RoundToInt(Career.Record("best_wave"));
+            resultHeader.text = "HAYATTA KALMA SONA ERDİ";
+            resultHeader.color = UIKit.Gold;
+            resultSubtitle.text = $"{waves} dalga atlatıldı  ·  rekor {best}  ·  {mission.FailReason}";
+        }
         resultBest.gameObject.SetActive(success && mission.IsNewBest);
         stars[0].transform.parent.parent.gameObject.SetActive(success);
 
@@ -342,12 +468,14 @@ public class MissionUI : MonoBehaviour
         resultTime = 0f;
         starsAnnounced = 0;
         foreach (Image s in stars) s.transform.localScale = Vector3.zero;
+        ShowCareer();
     }
 
     void AnimateResult(float dt)
     {
         resultTime += dt;
         resultGroup.alpha = Mathf.Clamp01(resultTime / 0.35f);
+        AnimateCareer();
 
         for (int i = 0; i < stars.Count; i++)
         {

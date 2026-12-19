@@ -69,13 +69,16 @@ public class CameraRecoil : MonoBehaviour
     }
 
     /// <summary>Ateş edilince çağır.</summary>
-    public void FireRecoil()
+    public void FireRecoil() => FireRecoil(1f);
+
+    /// <summary>Ateş edilince çağır. scale: duruş çarpanı (yüzüstü / iki ayak tepmeyi azaltır).</summary>
+    public void FireRecoil(float scale)
     {
         // Negatif X kamerayı yukarı kaldırır.
         Vector3 kick = new Vector3(
             -recoilUp,
             Random.Range(-recoilSide, recoilSide),
-            Random.Range(-recoilRoll, recoilRoll));
+            Random.Range(-recoilRoll, recoilRoll)) * scale;
 
         targetRotation += kick;
         currentRotation += kick * instantKick; // anlık "tok" vuruş

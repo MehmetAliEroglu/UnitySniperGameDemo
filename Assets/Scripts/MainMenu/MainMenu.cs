@@ -10,7 +10,7 @@ using UnityEngine.UI;
 /// - OYNA: level seçimi (yıldızlar, kilitler, görev özeti)
 /// - AYARLAR: hassasiyet, görüş alanı, ses, fare ters çevirme, kilitleri aç / ilerlemeyi sıfırla
 /// </summary>
-public class MainMenu : MonoBehaviour
+public partial class MainMenu : MonoBehaviour
 {
     // Eski butonların çağırdığı metotlar (geriye dönük uyumluluk)
     public void PlayGame() => LevelSession.Play(FirstUnfinishedLevel());
@@ -84,7 +84,7 @@ public class MainMenu : MonoBehaviour
     {
         float dt = Time.unscaledDeltaTime;
 
-        foreach (CanvasGroup v in new[] { mainView, levelView, settingsView, armoryView })
+        foreach (CanvasGroup v in new[] { mainView, levelView, settingsView, armoryView, careerView })
         {
             float target = v == activeView ? 1f : 0f;
             v.alpha = Mathf.MoveTowards(v.alpha, target, dt * 5f);
@@ -181,6 +181,7 @@ public class MainMenu : MonoBehaviour
         levelView = BuildLevelView(root);
         settingsView = BuildSettingsView(root);
         armoryView = BuildArmoryView(root);
+        careerView = BuildCareerView(root);
 
         var version = UIKit.Text(root, "Prototip · Unity 6", 16f, new Color(1f, 1f, 1f, 0.35f), TextAlignmentOptions.BottomRight);
         version.rectTransform.anchorMin = version.rectTransform.anchorMax = new Vector2(1f, 0f);
@@ -210,6 +211,8 @@ public class MainMenu : MonoBehaviour
         activeView = view;
         if (view == levelView) RefreshLevelCards();
         if (view == armoryView) RefreshArmory();
+        if (view == careerView) RefreshCareer();
+        UpdateMainRank();
         if (mainCredits) mainCredits.text = $"<color=#FFC74D>{Progression.Credits:N0}</color> kredi";
     }
 
@@ -229,7 +232,11 @@ public class MainMenu : MonoBehaviour
         UIKit.Button(col, next > 0 ? $"DEVAM ET  ·  {LevelCatalog.Get(next).title.ToUpperInvariant()}" : "OYNA",
             () => LevelSession.Play(FirstUnfinishedLevel()), new Vector2(420f, 64f), 21f);
         UIKit.Button(col, "GÖREV SEÇ", () => ShowView(levelView), new Vector2(420f, 64f));
+        int bestWave = Mathf.RoundToInt(Career.Record("best_wave"));
+        UIKit.Button(col, bestWave > 0 ? $"HAYATTA KAL  ·  REKOR {bestWave}. DALGA" : "HAYATTA KAL", () => LevelSession.PlaySurvival(), new Vector2(420f, 64f), 21f);
+        UIKit.Button(col, "ATIŞ POLİGONU", () => LevelSession.PlaySandbox(), new Vector2(420f, 64f));
         UIKit.Button(col, "CEPHANELİK", () => OpenArmory(mainView), new Vector2(420f, 64f));
+        UIKit.Button(col, "KARİYER", () => ShowView(careerView), new Vector2(420f, 64f));
         UIKit.Button(col, "AYARLAR", () => ShowView(settingsView), new Vector2(420f, 64f));
         UIKit.Button(col, "ÇIKIŞ", QuitGame, new Vector2(420f, 64f));
 
@@ -238,6 +245,8 @@ public class MainMenu : MonoBehaviour
         UIKit.Layout(progress, 40f);
         mainCredits = UIKit.Text(col, "", 20f, UIKit.TextDim);
         UIKit.Layout(mainCredits, 30f);
+        mainRank = UIKit.Text(col, "", 20f, UIKit.TextDim);
+        UIKit.Layout(mainRank, 30f);
         return view;
     }
 
@@ -380,13 +389,14 @@ public class MainMenu : MonoBehaviour
         rowLayout.childControlWidth = rowLayout.childControlHeight = false;
         UIKit.Layout(row, 80f);
         UIKit.Button(row, "KAYDET VE GERİ", () => { GameSettings.Save(); ShowView(mainView); }, new Vector2(330f, 60f));
-        UIKit.Button(row, "İLERLEMEYİ SIFIRLA", () => { LevelSession.ResetProgress(); Progression.Reset(); RefreshLevelCards(); }, new Vector2(330f, 60f), 18f);
+        UIKit.Button(row, "İLERLEMEYİ SIFIRLA", () => { LevelSession.ResetProgress(); Progression.Reset(); Career.Reset(); RefreshLevelCards(); UpdateMainRank(); }, new Vector2(330f, 60f), 18f);
 
         RectTransform row2 = UIKit.Rect("Row2", panel);
         var rowLayout2 = row2.gameObject.AddComponent<HorizontalLayoutGroup>();
         rowLayout2.childControlWidth = rowLayout2.childControlHeight = false;
         UIKit.Layout(row2, 60f);
         UIKit.Button(row2, "TEST: +5.000 KREDİ", () => Progression.AddCredits(5000), new Vector2(330f, 50f), 16f);
+        UIKit.Button(row2, "TEST: +3.000 XP", () => { Career.AddXp(3000); UpdateMainRank(); }, new Vector2(330f, 50f), 16f);
 
         return view;
     }

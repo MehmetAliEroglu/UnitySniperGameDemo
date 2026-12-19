@@ -28,6 +28,8 @@ public static class AmbienceSynth
     public static AudioClip Crickets => Cached("crickets", () => Loop("Crickets", 6f, CricketSample, null));
     public static AudioClip Cicadas => Cached("cicadas", () => Loop("Cicadas", 8f, CicadaSample, null));
     public static AudioClip Generator => Cached("generator", () => Loop("Generator", 4f, GeneratorSample, null));
+    /// <summary>Dizel araç motoru (rölantiden biraz yüksek devir). Perde = devir: AudioSource.pitch ile hızlandırılır.</summary>
+    public static AudioClip DieselEngine => Cached("diesel", MakeDieselEngine);
 
     // ---- Tek seferlik ----
     public static AudioClip Bird => Cached("bird", MakeBird);
@@ -137,6 +139,82 @@ public static class AmbienceSynth
                 + 0.35f * Mathf.Sin(2f * Mathf.PI * 150f * t) + 0.2f * Mathf.Sin(2f * Mathf.PI * 25f * t);
         float rattle = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(2f * Mathf.PI * 12.5f * t)), 12f);
         return v * 0.4f + rattle * Noise() * 0.5f;
+    }
+
+    /// <summary>
+    /// Dizel motor döngüsü: 6 silindirin patlama darbeleri (her silindirin kendi tınısı ve şiddeti),
+    /// egzoz "pıt"ı, gövde/şasi gürlemesi ve hafif mekanik takırtı. Darbeler döngü boyuna tam bölünür,
+    /// sona taşanlar başa eklenir: dikişsiz döngü.
+    /// </summary>
+    static AudioClip MakeDieselEngine()
+    {
+        const float length = 3f;
+        const int firings = 96;                       // 32 Hz ateşleme (6 silindir, ~640 dev/dk)
+        int n = Mathf.RoundToInt(length * Rate);
+        var data = new float[n];
+        var rand = new System.Random(4242);
+        float R() => (float)(rand.NextDouble() * 2.0 - 1.0);
+
+        // 6 silindir için darbe şablonları (0,11 sn)
+        int tLen = (int)(0.11f * Rate);
+        var templates = new float[6][];
+        var cylAmp = new float[6];
+        for (int c = 0; c < 6; c++)
+        {
+            var tp = new float[tLen];
+            float bodyF = 70f + c * 3.5f + R() * 4f;      // gövde/egzoz borusu rezonansı
+            float pipeF = 410f + R() * 60f;               // egzoz "pıt"ı
+            float lp = 0f, lp2 = 0f;
+            for (int j = 0; j < tLen; j++)
+            {
+                float t = j / (float)Rate;
+                float attack = Mathf.Clamp01(t / 0.0025f);
+                float nz = R();
+                lp += (nz - lp) * 0.18f;                   // ~1,3 kHz altı
+                lp2 += (lp - lp2) * 0.05f;
+                float burst = (lp - lp2) * Mathf.Exp(-t * 55f) * 1.4f;                       // egzoz patlaması (bant)
+                float body = Mathf.Sin(2f * Mathf.PI * bodyF * t) * Mathf.Exp(-t * 32f);      // tok gövde
+                float pipe = Mathf.Sin(2f * Mathf.PI * pipeF * t + nz * 0.3f) * Mathf.Exp(-t * 90f) * 0.25f;
+                float clatter = nz * Mathf.Exp(-t * 400f) * 0.12f;                             // enjektör/supap tıkırtısı
+                tp[j] = (burst + body * 0.9f + pipe + clatter) * attack;
+            }
+            templates[c] = tp;
+            cylAmp[c] = 0.8f + (float)rand.NextDouble() * 0.35f;   // silindirler tam eşit çalışmaz: dizelin "tık tık"ı
+        }
+        // Ateşleme sırası 1-5-3-6-2-4
+        int[] order = { 0, 4, 2, 5, 1, 3 };
+        for (int k = 0; k < firings; k++)
+        {
+            int c = order[k % 6];
+            int start = Mathf.RoundToInt(k * (float)n / firings);
+            float amp = cylAmp[c] * (0.94f + (float)rand.NextDouble() * 0.12f);
+            float[] tp = templates[c];
+            for (int j = 0; j < tp.Length; j++) data[(start + j) % n] += tp[j] * amp;
+        }
+
+        // Şasi gürlemesi + turbo ıslığı (dikişsiz: fazlası başa çapraz karışır)
+        int fade = Rate / 2;
+        var rumble = new float[n + fade];
+        float a = 0f, b = 0f;
+        for (int i = 0; i < rumble.Length; i++)
+        {
+            a += (R() - a) * 0.012f;                       // ~85 Hz altı gürleme
+            b += (a - b) * 0.2f;
+            rumble[i] = b * 6f;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            float r = rumble[i];
+            if (i < fade)
+            {
+                float w = i / (float)fade;
+                r = rumble[n + i] * (1f - w) + r * w;
+            }
+            float t = i / (float)Rate;
+            float whine = Mathf.Sin(2f * Mathf.PI * 1200f * t) * 0.012f * (0.7f + 0.3f * Mathf.Sin(2f * Mathf.PI * (1f / length) * t));
+            data[i] = data[i] * 0.85f + r * 0.35f + whine;
+        }
+        return Create("DieselEngine", data);
     }
 
     // =====================================================================

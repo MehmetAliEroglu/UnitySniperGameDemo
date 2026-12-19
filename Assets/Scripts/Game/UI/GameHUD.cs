@@ -58,7 +58,7 @@ public class GameHUD : MonoBehaviour
     RectTransform ballisticRoot;
     readonly List<(Image line, TextMeshProUGUI label)> dropTicks = new List<(Image, TextMeshProUGUI)>();
     TextMeshProUGUI scopeReadout, hipReadout;
-    static readonly float[] TickDistances = { 100f, 200f, 300f, 400f, 500f, 600f };
+    static readonly float[] TickDistances = { 100f, 200f, 300f, 400f, 500f, 600f, 800f, 1000f };
 
     // Can barı (sahnedeki tasarım ya da yedek) ve dürbün nefes/odak barları
     RectTransform healthFill;
@@ -334,6 +334,13 @@ public class GameHUD : MonoBehaviour
             warningText.color = UIKit.Gold;
             warningText.alpha = Mathf.Clamp01(bodyFoundTimer / 0.5f);
         }
+        else if (Convoy.Instance && Convoy.Instance.State == Convoy.Phase.Fleeing && !Convoy.Instance.VipOnFoot
+                 && Convoy.Instance.Vip && !Convoy.Instance.Vip.IsDead)
+        {
+            warningText.text = $"KONVOY KAÇIYOR! <size=17>— hedefin kalan yolu {Mathf.CeilToInt(Convoy.Instance.VipRemainingDistance)} m</size>";
+            warningText.color = UIKit.Gold;
+            warningText.alpha = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 6f);
+        }
         else warningText.text = "";
     }
 
@@ -531,7 +538,8 @@ public class GameHUD : MonoBehaviour
 
         if (!scoped)
         {
-            hipReadout.text = (string.IsNullOrEmpty(gun.WeaponName) ? "" : $"<color=#FFFFFF>{gun.WeaponName.ToUpperInvariant()}</color>   ·   ") +
+            hipReadout.text = StanceText(true) +
+                              (string.IsNullOrEmpty(gun.WeaponName) ? "" : $"<color=#FFFFFF>{gun.WeaponName.ToUpperInvariant()}</color>   ·   ") +
                               $"SIFIR {Mathf.RoundToInt(gun.ZeroDistance)} m   ·   RÜZGÂR {windText}" +
                               (gun.HasSuppressor ? "   ·   <color=#8FD3FF>SUSTURUCU</color>" : "");
             return;
@@ -575,8 +583,19 @@ public class GameHUD : MonoBehaviour
         string noise = SoundMasking.IsActive
             ? $"<color=#8FD3FF>SES ~{Mathf.RoundToInt(gun.CurrentNoiseRadius)} m (maske)</color>"
             : $"SES <color=#FFFFFF>~{Mathf.RoundToInt(gun.CurrentNoiseRadius)} m</color>";
-        scopeReadout.text = $"<color=#FFFFFF>{gun.Magnification:0}x</color>   ·   SIFIR <color=#FFFFFF>{Mathf.RoundToInt(gun.ZeroDistance)} m</color>   ·   " +
+        scopeReadout.text = StanceText(false) + $"<color=#FFFFFF>{gun.Magnification:0}x</color>   ·   SIFIR <color=#FFFFFF>{Mathf.RoundToInt(gun.ZeroDistance)} m</color>   ·   " +
                             $"MESAFE <color=#FFFFFF>{range}</color>   ·   RÜZGÂR <color=#FFFFFF>{windText}</color>   ·   {noise}{line2}";
+    }
+
+    /// <summary>Duruş göstergesi: yüzüstü / iki ayak / eğilmiş (ayaktayken boş).</summary>
+    string StanceText(bool hip)
+    {
+        if (!player) return "";
+        if (player.BipodDeployed) return "<color=#9BE36B>İKİ AYAK AÇIK</color>   ·   ";
+        if (player.IsProne) return player.BipodAvailable ? "<color=#9BE36B>YÜZÜSTÜ</color> <size=80%>(durunca iki ayak açılır)</size>   ·   "
+                                                         : "<color=#9BE36B>YÜZÜSTÜ</color>   ·   ";
+        if (player.IsCrouched && hip) return "EĞİLMİŞ   ·   ";
+        return "";
     }
 
     /// <summary>Rüzgâr hızı ve kameraya göre yönü (ok).</summary>

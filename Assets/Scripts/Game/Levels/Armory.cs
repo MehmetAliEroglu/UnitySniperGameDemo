@@ -174,6 +174,17 @@ public struct Loadout
     public float breathMultiplier;
     public float focusMultiplier;
     public float maxHealth;
+
+    // ---- Kariyer (yetenek ağacı + silah ustalığı) ----
+    public float settleMultiplier;     // dürbün oturma süresi ve quickscope sapması
+    public float swayMultiplier;       // dürbün salınımı
+    public float noiseMultiplier;      // atışın duyulma mesafesi
+    public float reloadMultiplier;     // şarjör değiştirme süresi
+    public float reserveMultiplier;    // yedek mermi
+    public float recoilMultiplier;     // tepme
+    public float damageMultiplier;     // hasar
+    public float penetrationBonus;     // ek delme (metre)
+    public Color? tintOverride;        // ustalık kaplaması
 }
 
 /// <summary>Kredi, satın alınanlar ve seçili donanım (kalıcı).</summary>
@@ -245,7 +256,7 @@ public static class Progression
 
     public static Loadout Current()
     {
-        return new Loadout
+        var l = new Loadout
         {
             weapon = Armory.Get(EquippedWeaponId),
             scope = Armory.Get(EquippedScopeId),
@@ -254,8 +265,17 @@ public static class Progression
             extraReserve = Owns("eq_ammo") ? 15 : 0,
             breathMultiplier = Owns("sk_breath") ? 1.6f : 1f,
             focusMultiplier = Owns("sk_focus") ? 1.6f : 1f,
-            maxHealth = Owns("sk_armor") ? 140f : 100f
+            maxHealth = Owns("sk_armor") ? 140f : 100f,
+            settleMultiplier = 1f,
+            swayMultiplier = 1f,
+            noiseMultiplier = 1f,
+            reloadMultiplier = 1f,
+            reserveMultiplier = 1f,
+            recoilMultiplier = 1f,
+            damageMultiplier = 1f
         };
+        Career.ApplyTo(ref l);
+        return l;
     }
 
     /// <summary>Tüm satın almaları ve krediyi sıfırlar.</summary>

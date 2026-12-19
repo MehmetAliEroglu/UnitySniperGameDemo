@@ -133,6 +133,20 @@ public class FixedControllerPro : MonoBehaviour
     [Range(.1f, 1f)] public float speedReduction = .5f;
     public float crouchTransitionSpeed = 10f;
 
+    [Header("Prone (yüzüstü)")]
+    public bool enableProne = true;
+    [Tooltip("Yüzüstü yat / kalk (aç-kapa).")]
+    public KeyCode proneKey = KeyCode.Z;
+    [Range(.1f, 1f)] public float proneHeightMultiplier = .3f;
+    [Tooltip("Sürünme hızı (yürüme hızının oranı).")]
+    [Range(.05f, 1f)] public float proneSpeedMultiplier = .28f;
+    [Tooltip("Yatarken/kalkarken göz yüksekliğinin geçiş hızı (eğilmeden yavaş).")]
+    public float proneTransitionSpeed = 4.5f;
+    [Tooltip("Yatarken dürbün salınımı çarpanı.")]
+    [Range(0f, 1f)] public float proneSwayMultiplier = .35f;
+    [Tooltip("Yatarken iki ayak açıkken dürbün salınımı çarpanı.")]
+    [Range(0f, 1f)] public float bipodSwayMultiplier = .12f;
+
     [Header("Ground / Slopes / Stairs")]
     public LayerMask groundLayer = ~0;
     [Tooltip("Yürünebilir en dik eğim.")]
@@ -207,6 +221,37 @@ public class FixedControllerPro : MonoBehaviour
     public bool IsGrounded => isGrounded;
     public bool IsSprinting => isSprinting;
     public bool IsCrouched => isCrouched;
+    /// <summary>Yüzüstü yatıyor mu?</summary>
+    public bool IsProne => isProne;
+    /// <summary>Silahta iki ayak var mı (silah bildirir).</summary>
+    public bool BipodAvailable { get; set; }
+    /// <summary>İki ayak yere açık mı: yüzüstü + iki ayaklı silah + sürünmüyor.</summary>
+    public bool BipodDeployed => isProne && BipodAvailable && !IsCrawling;
+    /// <summary>
+    /// Yatarken hareket tuşuna basılıyor mu? (Hıza bakılmaz: fareyle dönerken gövdedeki küçük hız
+    /// titremeleri durumu açıp kapatıyor, dürbün bir anda kayıyordu.)
+    /// </summary>
+    bool IsCrawling => isProne && (Mathf.Abs(inputH) > 0.1f || Mathf.Abs(inputV) > 0.1f);
+
+    /// <summary>Duruşa göre dürbün salınımı çarpanı (ayakta 1).</summary>
+    public float StanceSwayMultiplier
+    {
+        get
+        {
+            if (isProne)
+            {
+                if (IsCrawling) return 1.6f;                      // sürünürken nişan tutmaz
+                return BipodAvailable ? bipodSwayMultiplier : proneSwayMultiplier;
+            }
+            return isCrouched ? 0.7f : 1f;
+        }
+    }
+
+    /// <summary>Duruşa göre geri tepme çarpanı (ayakta 1).</summary>
+    public float StanceRecoilMultiplier => BipodDeployed ? 0.35f : isProne ? 0.6f : isCrouched ? 0.85f : 1f;
+
+    /// <summary>Duruşa göre isabet sapması çarpanı (ayakta 1).</summary>
+    public float StanceSpreadMultiplier => BipodDeployed ? 0.45f : isProne ? 0.6f : isCrouched ? 0.8f : 1f;
     public bool IsAiming => isAiming;
     public bool IsScoped => isScoped;
     public bool IsHoldingBreath => isHoldingBreath;
@@ -259,7 +304,8 @@ public class FixedControllerPro : MonoBehaviour
     bool isSprinting, isSprintCooldown;
     float sprintRemaining, sprintCooldownTimer;
     CanvasGroup sprintBarCG;
-    bool isCrouched;
+    bool isCrouched, isProne;
+    float stanceSpeed = 10f;
     float originalCapsuleHeight;
     Vector3 originalCapsuleCenter;
     float crouchEyeOffset, crouchEyeOffsetTarget;
@@ -447,7 +493,7 @@ public class FixedControllerPro : MonoBehaviour
         inputH = Input.GetAxisRaw("Horizontal");
         inputV = Input.GetAxisRaw("Vertical");
 
-        wantSprint = enableSprint && Input.GetKey(sprintKey) && !isAiming && !isCrouched && inputV > 0.1f
+        wantSprint = enableSprint && Input.GetKey(sprintKey) && !isAiming && !isCrouched && !isProne && inputV > 0.1f
                      && (unlimitedSprint || (sprintRemaining > 0f && !isSprintCooldown));
 
         if (enableJump && Input.GetKeyDown(jumpKey)) jumpBufferedUntil = Time.time + jumpBufferTime;
@@ -500,7 +546,7 @@ public class FixedControllerPro : MonoBehaviour
         float dt = Time.deltaTime;
 
         // --- Crouch göz yüksekliği ---
-        crouchEyeOffset = Mathf.Lerp(crouchEyeOffset, crouchEyeOffsetTarget, 1f - Mathf.Exp(-crouchTransitionSpeed * dt));
+        crouchEyeOffset = Mathf.Lerp(crouchEyeOffset, crouchEyeOffsetTarget, 1f - Mathf.Exp(-stanceSpeed * dt));
 
         // --- Basamak yumuşatma: step-up anında kamera eski yükseklikten yumuşakça yetişir ---
         if (dt > 0f)
@@ -538,9 +584,10 @@ public class FixedControllerPro : MonoBehaviour
         float roll = 0f;
         if (enableHeadBob)
         {
-            float freq = bobSpeed * (isSprinting ? 1.25f : isCrouched ? 0.8f : 1f);
+            float freq = bobSpeed * (isSprinting ? 1.25f : isProne ? 0.55f : isCrouched ? 0.8f : 1f);
             bobTimer += dt * freq * Mathf.Max(speed01, 0.2f);
-            float amp = bobBlend * (isScoped ? 0.15f : isAiming ? 0.5f : 1f) * (isSprinting ? sprintBobReduction * 1.4f : 1f);
+            float amp = bobBlend * (isScoped ? 0.15f : isAiming ? 0.5f : 1f) * (isSprinting ? sprintBobReduction * 1.4f : 1f)
+                        * (isProne ? 0.6f : 1f);
             bob.x = Mathf.Sin(bobTimer) * bobAmount.x * amp;
             bob.y = (0.5f - Mathf.Cos(bobTimer * 2f) * 0.5f) * -bobAmount.y * amp; // her adımda hafif çökme
             roll = Mathf.Sin(bobTimer) * bobRoll * amp;
@@ -565,14 +612,23 @@ public class FixedControllerPro : MonoBehaviour
         cameraRoot.rotation = Quaternion.Euler(pitch + sway.y, yaw + sway.x, currentTilt + roll);
     }
 
+    float swayAmountSmoothed = -1f;
+
     Vector2 ScopeSway()
     {
-        if (!isScoped || scopeSwayAmount <= 0f) return Vector2.zero;
+        if (!isScoped || scopeSwayAmount <= 0f) { swayAmountSmoothed = -1f; return Vector2.zero; }
         float t = Time.unscaledTime * scopeSwaySpeed;
-        float amount = scopeSwayAmount;
-        if (isHoldingBreath) amount *= steadySwayMultiplier;
-        else if (outOfBreath) amount *= 2.2f;
-        if (isSprinting || !isGrounded) amount *= 2f;
+        float target = scopeSwayAmount;
+        if (isHoldingBreath) target *= steadySwayMultiplier;
+        else if (outOfBreath) target *= 2.2f;
+        target *= StanceSwayMultiplier;
+        if (isSprinting || !isGrounded) target *= 2f;
+        // Salınım miktarı yumuşakça değişsin: nefes tutma, yatma, iki ayak açılma/kapanma anında nişangâh sıçramasın
+        float dtU = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+        if (swayAmountSmoothed < 0f) swayAmountSmoothed = target;
+        float rate = target < swayAmountSmoothed ? 2.5f : 1.5f;   // sakinleşmek biraz daha hızlı
+        swayAmountSmoothed = Mathf.Lerp(swayAmountSmoothed, target, 1f - Mathf.Exp(-rate * dtU));
+        float amount = swayAmountSmoothed;
         // Yavaş "8" çizen nefes hareketi + hafif gürültü
         float x = (Mathf.Sin(t) + (Mathf.PerlinNoise(t * 0.7f, 0.3f) - 0.5f) * 0.8f) * amount;
         float y = (Mathf.Sin(t * 2f) * 0.5f + (Mathf.PerlinNoise(0.7f, t * 0.7f) - 0.5f) * 0.8f) * amount;
@@ -640,6 +696,7 @@ public class FixedControllerPro : MonoBehaviour
         float speed = walkSpeed;
         if (isSprinting) speed = sprintSpeed;
         if (isCrouched) speed = walkSpeed * speedReduction;
+        if (isProne) speed = walkSpeed * proneSpeedMultiplier;
         if (isAiming) speed *= aimSpeedMultiplier;
         return speed;
     }
@@ -699,6 +756,12 @@ public class FixedControllerPro : MonoBehaviour
         bool canJump = isGrounded || (Time.time - lastGroundedTime <= coyoteTime && Time.time > snapLockedUntil);
         if (!canJump) return;
 
+        if (isProne)
+        {
+            jumpBufferedUntil = -1f;
+            TryStandUp();   // yatarken zıplama tuşu: ayağa kalk
+            return;
+        }
         if (isCrouched && !TryStandUp()) return;
 
         jumpBufferedUntil = -1f;
@@ -890,42 +953,76 @@ public class FixedControllerPro : MonoBehaviour
     {
         if (!enableCrouch || isControllingBullet) return;
 
+        // Yüzüstü yat / kalk (Z)
+        if (enableProne && Input.GetKeyDown(proneKey))
+        {
+            if (isProne)
+            {
+                if (!TryStandUp() && HasHeadroom(crouchHeightMultiplier)) ApplyStance(true, false);
+            }
+            else if (isGrounded) ApplyStance(false, true);
+            return;
+        }
+
+        if (isProne)
+        {
+            // Yatarken eğilme tuşu: dizlerin üstüne kalk
+            if (Input.GetKeyDown(crouchKey) && HasHeadroom(crouchHeightMultiplier)) ApplyStance(true, false);
+            return;
+        }
+
         if (holdToCrouch)
         {
             bool held = Input.GetKey(crouchKey);
-            if (held && !isCrouched) SetCrouch(true);
+            if (held && !isCrouched) ApplyStance(true, false);
             else if (!held && isCrouched) TryStandUp();
         }
         else if (Input.GetKeyDown(crouchKey))
         {
-            if (isCrouched) TryStandUp(); else SetCrouch(true);
+            if (isCrouched) TryStandUp(); else ApplyStance(true, false);
         }
+    }
+
+    /// <summary>Kapsül verilen boy oranına kadar uzayabilir mi (başın üstü boş mu)?</summary>
+    bool HasHeadroom(float heightMultiplier)
+    {
+        GetCapsuleWorld(out Vector3 top, out _, out float radius);
+        float target = Mathf.Max(originalCapsuleHeight * heightMultiplier, capCollider.radius * 2f + 0.01f);
+        float extra = (target - capCollider.height) * Mathf.Abs(transform.lossyScale.y);
+        if (extra <= 0.01f) return true;
+        return !(Physics.SphereCast(top, radius * 0.9f, Vector3.up, out RaycastHit h, extra, groundLayer, QueryTriggerInteraction.Ignore)
+                 && !IsOwnCollider(h.collider));
     }
 
     bool TryStandUp()
     {
         // Başının üstü kapalıysa ayağa kalkma (tavana gömülmeyi engeller).
-        GetCapsuleWorld(out Vector3 top, out _, out float radius);
-        float extra = (originalCapsuleHeight - capCollider.height) * Mathf.Abs(transform.lossyScale.y);
-        if (extra > 0.01f &&
-            Physics.SphereCast(top, radius * 0.9f, Vector3.up, out RaycastHit h, extra, groundLayer, QueryTriggerInteraction.Ignore)
-            && !IsOwnCollider(h.collider))
-            return false;
-
-        SetCrouch(false);
+        if (!HasHeadroom(1f)) return false;
+        ApplyStance(false, false);
         return true;
     }
 
-    void SetCrouch(bool crouch)
+    /// <summary>Duruşu uygular: ayakta / eğilmiş / yüzüstü.</summary>
+    void ApplyStance(bool crouch, bool prone)
     {
-        isCrouched = crouch;
-        float h = crouch ? originalCapsuleHeight * crouchHeightMultiplier : originalCapsuleHeight;
+        bool wasProne = isProne;
+        isCrouched = crouch && !prone;
+        isProne = prone;
+        float mult = prone ? proneHeightMultiplier : crouch ? crouchHeightMultiplier : 1f;
+        float h = Mathf.Max(originalCapsuleHeight * mult, capCollider.radius * 2f + 0.01f);
         // Ayak noktası sabit kalsın diye merkezi aşağı kaydır (eskiden kapsül ortadan küçülüp havada kalıyordu).
         float centerShift = (originalCapsuleHeight - h) * 0.5f;
         capCollider.height = h;
         capCollider.center = originalCapsuleCenter - Vector3.up * centerShift;
-        // Göz yüksekliği kapsülle orantılı alçalır (eğilince göz, ayak-göz mesafesinin bir kısmı kadar iner)
-        crouchEyeOffsetTarget = crouch ? eyeAboveFeet * (1f - crouchHeightMultiplier) : 0f;
+        // Göz yüksekliği kapsülle orantılı alçalır
+        crouchEyeOffsetTarget = eyeAboveFeet * (1f - mult);
+        // Yere yatmak/kalkmak eğilmekten daha yavaş ve ağır hissettirsin
+        stanceSpeed = prone || wasProne ? proneTransitionSpeed : crouchTransitionSpeed;
+        if (prone != wasProne)
+        {
+            Sfx.Play2D(Sfx.Pouch, prone ? 0.35f : 0.25f, prone ? 0.8f : 0.95f);   // kumaş/teçhizat hışırtısı
+            if (prone && cameraEffects) cameraEffects.AddKick(new Vector3(1.2f, 0f, 0.8f));
+        }
     }
 
     void HandleBreath()
@@ -949,7 +1046,7 @@ public class FixedControllerPro : MonoBehaviour
         }
 
         // Nefes gerçek zamanla akar: slow-motion'da nefes tutmak "bedava" olmasın.
-        if (isHoldingBreath) breathRemaining = Mathf.Max(0f, breathRemaining - Time.unscaledDeltaTime);
+        if (isHoldingBreath) breathRemaining = Mathf.Max(0f, breathRemaining - Time.unscaledDeltaTime * (isProne ? 0.65f : 1f));
         else breathRemaining = Mathf.Min(breathDuration, breathRemaining + Time.unscaledDeltaTime * breathRecovery);
 
         if (breathBar)
