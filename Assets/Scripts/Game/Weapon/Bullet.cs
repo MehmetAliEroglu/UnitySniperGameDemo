@@ -280,6 +280,8 @@ public class Bullet : MonoBehaviour
 
         if (impactVFX != null)
             Destroy(Instantiate(impactVFX, hit.point, Quaternion.LookRotation(hit.normal)), 5f);
+        // Yüzeye göre toz / kıvılcım / kıymık / kan + çarpma sesi
+        ImpactFX.Play(hit, dir, impact.headshot);
 
         LastImpact = impact;
         GameEvents.RaiseShotHit(impact.isEnemy);

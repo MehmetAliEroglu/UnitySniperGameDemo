@@ -663,6 +663,33 @@ public partial class SoldierBrain
     #endregion
 
     // =====================================================================
+    /// <summary>
+    /// Iskalayan düşman mermisi: atış hattı boyunca (hedef noktasının biraz ötesine kadar) ilk çarptığı yüzeyde
+    /// toz / kıvılcım çıkar; oyuncunun yakınındaysa ara sıra sekip vızıldar.
+    /// </summary>
+    void ShowMissImpact(Vector3 from, Vector3 target)
+    {
+        Vector3 d = target - from;
+        float len = d.magnitude;
+        if (len < 0.1f) return;
+        Vector3 dir = d / len;
+        int count = Physics.RaycastNonAlloc(from + dir * 0.5f, dir, rayHits, len + 40f, ObstacleMask, QueryTriggerInteraction.Ignore);
+        float best = float.MaxValue;
+        RaycastHit impact = default;
+        for (int i = 0; i < count; i++)
+        {
+            Collider c = rayHits[i].collider;
+            if (c.transform.IsChildOf(transform) || IsPlayerCollider(c) || c.GetComponentInParent<SoldierBrain>()) continue;
+            if (rayHits[i].distance < best) { best = rayHits[i].distance; impact = rayHits[i]; }
+        }
+        if (best == float.MaxValue) return;
+
+        ImpactFX.Play(impact, dir, false, 70f);
+        if (tracer) tracer.SetPosition(1, impact.point);
+        if (playerEye && Vector3.Distance(impact.point, playerEye.position) < 22f && Random.value < 0.35f)
+            Sfx.Play3D(Sfx.Ricochet, impact.point, 0.75f, 4f, 60f);
+    }
+
     /// <summary>Göremediği tahmini konuma bastırma ateşi: hasar vermez, ama yakından geçerse vızıldar.</summary>
     void FireBlind(Vector3 aimPoint)
     {
@@ -674,6 +701,7 @@ public partial class SoldierBrain
         Sfx.Play3D(Sfx.EnemyShot, from, 1f, 8f, 320f);
         if (anim) anim.TriggerShoot();
         ShowTracer(from, target);
+        ShowMissImpact(from, target);
 
         if (playerEye)
         {

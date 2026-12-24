@@ -381,6 +381,7 @@ public partial class MainMenu : MonoBehaviour
         UIKit.Slider(panel, "Ses seviyesi", 0f, 1f, GameSettings.Volume, v => GameSettings.Volume = v, v => $"%{Mathf.RoundToInt(v * 100f)}");
         UIKit.Slider(panel, "Müzik", 0f, 1f, GameSettings.MusicVolume, v => GameSettings.MusicVolume = v, v => $"%{Mathf.RoundToInt(v * 100f)}");
         UIKit.Toggle(panel, "Fareyi ters çevir (Y ekseni)", GameSettings.InvertY, v => GameSettings.InvertY = v);
+        UIKit.Toggle(panel, "Kan efektleri", GameSettings.BloodEffects, v => GameSettings.BloodEffects = v);
         UIKit.Toggle(panel, "Tüm görevlerin kilidini aç", LevelSession.UnlockAll, v => { LevelSession.UnlockAll = v; RefreshLevelCards(); });
 
         RectTransform row = UIKit.Rect("Row", panel);

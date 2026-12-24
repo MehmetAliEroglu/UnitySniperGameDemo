@@ -41,6 +41,13 @@ public static class GameSettings
         }
     }
 
+    /// <summary>Kan efektleri (sıçrama ve izler). Kapalıysa vuruşta gri toz görünür.</summary>
+    public static bool BloodEffects
+    {
+        get => PlayerPrefs.GetInt("settings_blood", 1) == 1;
+        set => PlayerPrefs.SetInt("settings_blood", value ? 1 : 0);
+    }
+
     public static bool InvertY
     {
         get => PlayerPrefs.GetInt(InvertKey, 0) == 1;

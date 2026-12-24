@@ -22,7 +22,21 @@ public static class Sfx
     public static AudioClip Hitmarker => hitmarker ? hitmarker : hitmarker = MakeTick("Hitmarker", 1900f, 3100f, 0.11f, 45f);
     public static AudioClip Kill => kill ? kill : kill = MakeKill();
     public static AudioClip Bolt => File("Bolt") ?? (bolt ? bolt : bolt = MakeBolt());
-    static AudioClip magOut, magIn, pouch, crossbowCock, steel;
+    static AudioClip magOut, magIn, pouch, crossbowCock, steel, ricochet, casing;
+    /// <summary>Boş kovanın yere düşüşü (pirinç "çın").</summary>
+    public static AudioClip CasingTink => casing ? casing : casing = MakeCasing();
+    static readonly AudioClip[] surfaceClips = new AudioClip[7];
+
+    /// <summary>Merminin yüzeye çarpma sesi (toprak, kum, kar, taş, ahşap, metal, et).</summary>
+    public static AudioClip SurfaceImpact(Surface s)
+    {
+        int i = (int)s;
+        if (surfaceClips[i]) return surfaceClips[i];
+        return surfaceClips[i] = MakeSurfaceImpact(s);
+    }
+
+    /// <summary>Sekme: merminin yüzeyden sekip vızıldayarak uzaklaşması.</summary>
+    public static AudioClip Ricochet => ricochet ? ricochet : ricochet = MakeRicochet();
     /// <summary>Çelik hedef "çın"ı: uzun çınlayan metal plaka.</summary>
     public static AudioClip SteelDing => steel ? steel : steel = MakeSteel();
     /// <summary>Şarjör mandalı + şarjörün kayarak çıkması.</summary>
@@ -277,6 +291,65 @@ public static class Sfx
     {
         int t1 = (int)(Rate * 0.011f), t2 = (int)(Rate * 0.023f);
         for (int i = d.Length - 1; i >= t2; i--) d[i] += d[i - t1] * gain + d[i - t2] * gain * 0.6f;
+    }
+
+    static AudioClip MakeSurfaceImpact(Surface s)
+    {
+        var d = new float[(int)(Rate * 0.45f)];
+        switch (s)
+        {
+            case Surface.Metal:
+                AddHit(d, 0f, 1f, new[] { 1850f, 2900f, 4100f, 5600f }, 14f, 1f, 0f);
+                AddHit(d, 0.004f, 0.4f, new[] { 980f }, 18f, 0.2f, 0f);
+                break;
+            case Surface.Wood:
+                AddHit(d, 0f, 1f, new[] { 420f, 780f, 1300f }, 28f, 0.7f, 160f);
+                AddScrape(d, 0.005f, 0.06f, 0.3f, 1800f, 1f);    // kıymık
+                break;
+            case Surface.Stone:
+                AddHit(d, 0f, 1f, new[] { 2400f, 3800f, 5200f }, 60f, 1.3f, 0f);
+                AddScrape(d, 0.01f, 0.12f, 0.5f, 2500f, 1f);     // dökülen taş parçaları
+                break;
+            case Surface.Snow:
+                AddHit(d, 0f, 0.5f, new float[0], 40f, 0.4f, 70f);
+                AddScrape(d, 0f, 0.14f, 0.7f, 650f, 0.6f);
+                break;
+            case Surface.Flesh:
+                AddHit(d, 0f, 1f, new float[0], 28f, 0.5f, 72f);
+                AddScrape(d, 0f, 0.08f, 0.4f, 420f, 0.5f);
+                break;
+            default: // toprak / kum
+                AddHit(d, 0f, 1f, new float[0], 40f, 0.8f, 88f);
+                AddScrape(d, 0.008f, 0.16f, 0.55f, s == Surface.Sand ? 1300f : 900f, 1f);
+                break;
+        }
+        return Create("Impact_" + s, d);
+    }
+
+    static AudioClip MakeCasing()
+    {
+        var d = new float[(int)(Rate * 0.5f)];
+        AddHit(d, 0f, 1f, new[] { 4300f, 6200f, 8100f }, 22f, 0.5f, 0f);
+        AddHit(d, 0.11f, 0.45f, new[] { 4500f, 6500f }, 30f, 0.3f, 0f);   // seker
+        AddHit(d, 0.19f, 0.2f, new[] { 4700f }, 40f, 0.2f, 0f);
+        return Create("CasingTink", d);
+    }
+
+    static AudioClip MakeRicochet()
+    {
+        int n = (int)(Rate * 0.55f);
+        var d = new float[n];
+        float phase = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)Rate;
+            float f = Mathf.Lerp(3200f, 700f, Mathf.Sqrt(t / 0.55f)) * (1f + 0.04f * Mathf.Sin(t * 90f));
+            phase += 2f * Mathf.PI * f / Rate;
+            float env = Mathf.Clamp01(t / 0.01f) * Mathf.Exp(-t * 5f);
+            d[i] = (Mathf.Sin(phase) * 0.8f + Noise() * 0.15f) * env;
+        }
+        AddHit(d, 0f, 0.6f, new[] { 2600f, 4100f }, 70f, 1f, 0f);   // ilk çarpma
+        return Create("Ricochet", d);
     }
 
     static AudioClip MakeSteel()

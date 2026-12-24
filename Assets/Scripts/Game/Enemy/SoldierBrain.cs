@@ -929,9 +929,10 @@ public partial class SoldierBrain : MonoBehaviour
         {
             if (playerHealth) playerHealth.TakeDamage(damage, from);
         }
-        else if (Vector3.Distance(target, playerEye.position) < 3.5f)
+        else
         {
-            Sfx.Play2D(Sfx.Whizz, 0.55f, Random.Range(0.9f, 1.1f));
+            if (Vector3.Distance(target, playerEye.position) < 3.5f) Sfx.Play2D(Sfx.Whizz, 0.55f, Random.Range(0.9f, 1.1f));
+            ShowMissImpact(from, target);   // ıskalayan mermi yanına çarpar: toz, sekme
         }
     }
 
