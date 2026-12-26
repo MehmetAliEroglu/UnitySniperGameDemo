@@ -22,9 +22,7 @@ public static class Sfx
     public static AudioClip Hitmarker => hitmarker ? hitmarker : hitmarker = MakeTick("Hitmarker", 1900f, 3100f, 0.11f, 45f);
     public static AudioClip Kill => kill ? kill : kill = MakeKill();
     public static AudioClip Bolt => File("Bolt") ?? (bolt ? bolt : bolt = MakeBolt());
-    static AudioClip magOut, magIn, pouch, crossbowCock, steel, ricochet, casing;
-    /// <summary>Boş kovanın yere düşüşü (pirinç "çın").</summary>
-    public static AudioClip CasingTink => casing ? casing : casing = MakeCasing();
+    static AudioClip magOut, magIn, pouch, crossbowCock, steel, ricochet;
     static readonly AudioClip[] surfaceClips = new AudioClip[7];
 
     /// <summary>Merminin yüzeye çarpma sesi (toprak, kum, kar, taş, ahşap, metal, et).</summary>
@@ -82,8 +80,14 @@ public static class Sfx
         AudioClip c = clips[i];
         return c ? c : null;
     }
+    static AudioClip casingDrop;
+    /// <summary>Boş kovanın yere düşme "tın"ı.</summary>
+    public static AudioClip CasingDrop => File("CasingDrop") ?? (casingDrop ? casingDrop : casingDrop = MakeCasingDrop());
     public static AudioClip TagPing => tagPing ? tagPing : tagPing = MakeTagPing();
     public static AudioClip JetFlyover => jet ? jet : jet = MakeRumble("Jet", 6f, 0.02f, true, 0f);
+    static AudioClip explosion;
+    /// <summary>Yakın bomba patlaması: sert çatırtı, derin gövde, uzayan gürültü.</summary>
+    public static AudioClip Explosion => File("Explosion") ?? (explosion ? explosion : explosion = MakeExplosion());
     public static AudioClip ShipHorn => horn ? horn : horn = MakeHorn();
     public static AudioClip Thunder => thunder ? thunder : thunder = MakeRumble("Thunder", 5f, 0.012f, false, 0.15f);
     public static AudioClip Artillery => artillery ? artillery : artillery = MakeArtillery();
@@ -113,7 +117,8 @@ public static class Sfx
     }
 
     /// <summary>Slow-motion'da dünya sesleri kalınlaşır (Max Payne hissi).</summary>
-    static float TimePitch => Mathf.Lerp(0.55f, 1f, Mathf.Sqrt(Mathf.Clamp01(Time.timeScale)));
+    /// <summary>Ağır çekimde seslerin yavaşlama oranı.</summary>
+    public static float TimePitch => Mathf.Lerp(0.55f, 1f, Mathf.Sqrt(Mathf.Clamp01(Time.timeScale)));
 
     /// <summary>2D (konumsuz) oyun sesi.</summary>
     public static void Play2D(AudioClip clip, float volume = 1f, float pitch = 1f)
@@ -326,15 +331,6 @@ public static class Sfx
         return Create("Impact_" + s, d);
     }
 
-    static AudioClip MakeCasing()
-    {
-        var d = new float[(int)(Rate * 0.5f)];
-        AddHit(d, 0f, 1f, new[] { 4300f, 6200f, 8100f }, 22f, 0.5f, 0f);
-        AddHit(d, 0.11f, 0.45f, new[] { 4500f, 6500f }, 30f, 0.3f, 0f);   // seker
-        AddHit(d, 0.19f, 0.2f, new[] { 4700f }, 40f, 0.2f, 0f);
-        return Create("CasingTink", d);
-    }
-
     static AudioClip MakeRicochet()
     {
         int n = (int)(Rate * 0.55f);
@@ -350,6 +346,13 @@ public static class Sfx
         }
         AddHit(d, 0f, 0.6f, new[] { 2600f, 4100f }, 70f, 1f, 0f);   // ilk çarpma
         return Create("Ricochet", d);
+    }
+
+    static AudioClip MakeCasingDrop()
+    {
+        var d = new float[(int)(Rate * 0.4f)];
+        AddHit(d, 0f, 0.7f, new[] { 3650f, 5480f, 8120f }, 22f, 0.5f, 0f);
+        return Create("CasingDrop", d);
     }
 
     static AudioClip MakeSteel()
@@ -604,6 +607,27 @@ public static class Sfx
         return Create(name, d);
     }
 
+    static AudioClip MakeExplosion()
+    {
+        int n = (int)(Rate * 3.6f);
+        var d = new float[n];
+        float lp = 0f, deep = 0f, phase = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)Rate, x = Noise();
+            lp += (x - lp) * Mathf.Lerp(0.5f, 0.03f, Mathf.Clamp01(t * 3f));
+            deep += (x - deep) * 0.012f;
+            phase += 2f * Mathf.PI * Mathf.Lerp(78f, 28f, Mathf.Clamp01(t * 2.2f)) / Rate;
+            float s = x * Mathf.Exp(-t * 60f) * 0.8f                                   // çatırtı
+                    + lp * Mathf.Exp(-t * 5f) * 1.7f                                   // gövde
+                    + Mathf.Sin(phase) * Mathf.Exp(-t * 4.2f) * 1.3f                   // göğse vuran dalga
+                    + deep * 7f * Mathf.Exp(-t * 1.1f) * Mathf.Clamp01(t * 8f);        // uzayan gürültü
+            if (t > 0.35f && t < 2.2f && rng.NextDouble() < 0.0009) lp += Noise() * 0.6f;   // dökülen toprak
+            d[i] = (float)Math.Tanh(s * 1.5f);
+        }
+        return Create("Explosion", d);
+    }
+
     static AudioClip MakeHorn()
     {
         int n = (int)(Rate * 5f);
@@ -621,6 +645,25 @@ public static class Sfx
             d[i] = s * env * 0.4f;
         }
         return Create("ShipHorn", d);
+    }
+
+    static AudioClip heartbeat;
+    /// <summary>Tek kalp atışı ("lup-dup").</summary>
+    public static AudioClip Heartbeat => heartbeat ? heartbeat : heartbeat = MakeHeartbeat();
+
+    static AudioClip MakeHeartbeat()
+    {
+        int n = (int)(Rate * 0.45f);
+        var d = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)Rate;
+            float a = Mathf.Sin(2f * Mathf.PI * 52f * t) * Mathf.Exp(-t * 26f);
+            float u = t - 0.17f;
+            float b = u > 0f ? Mathf.Sin(2f * Mathf.PI * 62f * u) * Mathf.Exp(-u * 30f) * 0.7f : 0f;
+            d[i] = (a + b) * Mathf.Clamp01(t / 0.004f);
+        }
+        return Create("Heartbeat", d);
     }
 
     static AudioClip MakeArtillery()

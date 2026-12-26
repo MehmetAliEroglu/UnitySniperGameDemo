@@ -13,6 +13,15 @@ public class SoldierSpawn
     public bool stationary;
     /// <summary>Karşı keskin nişancı: çok uzağı görür, dürbünü parlar, nişan alıp tek güçlü atış yapar.</summary>
     public bool sniper;
+    /// <summary>İsabet çarpanı (ilk level düşük).</summary>
+    public float accuracy = 1f;
+    /// <summary>Oyuncuyu uyarmak için bilerek ıskalanan ilk atış sayısı.</summary>
+    public int warningShots;
+    /// <summary>Devriye noktasında bekleme süresi (sn). 0 ise varsayılan 1-3,5.</summary>
+    public float waitMin, waitMax;
+    /// <summary>Rotanın iki ucunda (0 ve restIndex) verilen uzun mola (sn). 0 ise yok.</summary>
+    public float restMin, restMax;
+    public int restIndex;
 }
 
 /// <summary>Askerlerin görünümü (dünyaya göre üniforma).</summary>
@@ -32,6 +41,8 @@ public class WorldLayout
     public float playerYaw;
     public readonly List<SoldierSpawn> soldiers = new List<SoldierSpawn>();
     public readonly List<Vector3> coverPoints = new List<Vector3>();
+    /// <summary>Çit / duvar geçitleri: ilerleyen asker önü kapalıysa buraya yönelir.</summary>
+    public readonly List<Vector3> gates = new List<Vector3>();
     public Vector3? extraction;
     /// <summary>Düşman bölgesinin merkezi (menüde kamera buraya bakar).</summary>
     public Vector3 focus;

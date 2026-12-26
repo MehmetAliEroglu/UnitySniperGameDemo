@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>Levelin dünyası. Training = elle yapılmış GameScene; diğerleri koddan inşa edilir.</summary>
-public enum WorldTheme { Training, Desert, Snow, Harbor, NightBase, Canyon, Survival, Range }
+public enum WorldTheme { Training, Desert, Snow, Harbor, NightBase, Canyon, Survival, Range, Frontier }
 
 /// <summary>Bir levelin tüm tanımı: dünya, brifing ve görevler.</summary>
 public class LevelInfo
@@ -18,6 +18,8 @@ public class LevelInfo
     public bool survival;
     /// <summary>Atış poligonu / serbest mod (görev yok, ayarlanabilir koşullar).</summary>
     public bool sandbox;
+    /// <summary>Seed'den üretilen büyük açık arazi.</summary>
+    public bool openWorld;
 
     // ---- Rüzgâr ----
     /// <summary>Ortalama rüzgâr hızı (m/s).</summary>
@@ -26,6 +28,16 @@ public class LevelInfo
     public float windGust = 0.3f;
     /// <summary>Rüzgârın estiği yön (derece; 90 = soldan sağa, 270 = sağdan sola, oyuncu kuzeye bakarken).</summary>
     public float windDirection = 90f;
+
+    // ---- Düşman zorluğu ----
+    /// <summary>Düşman isabet çarpanı.</summary>
+    public float enemyAccuracy = 1f;
+    /// <summary>Her askerin bilerek ıskaladığı ilk atış sayısı (oyuncuyu uyarır).</summary>
+    public int enemyWarningShots;
+    /// <summary>Çatışma temposu: düşman ne sıklıkta ve kaç kişiyle ilerler (0,5 sakin, 1 normal).</summary>
+    public float pressure = 1f;
+    /// <summary>Düşman yaklaşınca el bombası atar mı?</summary>
+    public bool enemyGrenades = true;
 
     // ---- Görevler ----
     /// <summary>Tüm düşmanları temizle (zorunlu).</summary>
@@ -66,10 +78,11 @@ public static class LevelCatalog
         {
             id = "level_1", title = "İlk Işık", worldName = "Eğitim Sahası", theme = WorldTheme.Training, seed = 1,
             tagline = "Temel eğitim. Nişan al, nefesini tut, tetiği yavaşça çek.",
-            briefing = "Düşman devriyeleri bölgeyi tuttu. Yüksek bir atış noktası bul ve tüm düşmanları etkisiz hale getir.\n" +
-                       "Sağ tık: dürbün   Tekerlek: yakınlaştırma   Q/E: sıfırlama   Shift: nefes tut   F: odaklan   R: şarjör   B: mermi kamerası\n" +
+            briefing = "Düşman devriyeleri bölgeyi tuttu. Tüm düşmanları etkisiz hale getir. Seni fark ederlerse önce uyarı ateşi açar, sonra yaklaşırlar.\n" +
+                       "Sağ tık: dürbün   Tekerlek: yakınlaştırma   Q/E: sıfırlama   Shift: nefes tut   F: odaklan   R: şarjör   1/2/3 veya tekerlek: silah değiştir   B: mermi kamerası\n" +
                        "T: işaretle. Mermi uzakta düşer, rüzgârla sürüklenir. Gürültü olaylarında (SES MASKESİ) ateş edersen duyulmazsın.",
             eliminateAll = true, bonusHeadshots = 3, bonusTimeLimit = 180f,
+            enemyAccuracy = 0.4f, enemyWarningShots = 3, pressure = 0.5f, enemyGrenades = false,
             windSpeed = 2f, windGust = 0.3f, windDirection = 90f
         },
         new LevelInfo
@@ -134,6 +147,21 @@ public static class LevelCatalog
                    "Uzak kayalıklardaki keskin nişancılara, zırhlı askerlere ve asker taşıyan kamyonlara dikkat. Kamyonu vurup durdurabilirsin.",
         windSpeed = 3f, windGust = 0.45f, windDirection = 120f
     };
+
+    /// <summary>Açık arazi: seed'den üretilen ~1 km'lik savaş artığı bölge. Güneyden kuzeye geçilir.</summary>
+    public static LevelInfo Frontier(int seed) => new LevelInfo
+    {
+        id = "frontier", title = "Cephenin Ötesi", worldName = $"Açık Arazi · Harita {seed}", theme = WorldTheme.Frontier, seed = seed, openWorld = true,
+        tagline = "Savaş geçti. Onlar kaldı.",
+        briefing = "Aracın vuruldu, yaya kaldın. Yol seni kuzeydeki çıkışa götürür ama arada bir zamanlar cephe olan 1 km'lik düşman bölgesi var.\n" +
+                   "Tek bir doğru yer yok: sırtlardaki eski nişancı yuvalarını, çan kulesini, harabeleri kullan. Boş yuvalarda mühimmat bulursun, bazılarında ise biri bekliyor.\n" +
+                   "Silah sesi yalnızca yakındakileri uyarır. İzini kaybettirirsen işlerine dönerler. Hepsini etkisiz hale getir, sonra çıkışa ulaş.",
+        eliminateAll = true, extraction = true, bonusHeadshots = 12, bonusTimeLimit = 2400f,
+        windSpeed = 3.5f, windGust = 0.5f, windDirection = 250f
+    };
+
+    /// <summary>Denenmiş, sabit harita ("Cephenin Ötesi" düğmesi hep bunu açar).</summary>
+    public const int FrontierSeed = 3;
 
     /// <summary>Atış poligonu: 100-1000 m çelik hedefler, hareketli hedefler, ayarlanabilir rüzgâr/saat/sis, düşman ekleme.</summary>
     public static readonly LevelInfo Range = new LevelInfo

@@ -182,9 +182,9 @@ public partial class MainMenu
     // ---------------------------------------------------------------------
     void BuildMastery()
     {
-        RectTransform list = UIKit.Rect("List", careerContent);
-        UIKit.Stretch(list);
-        UIKit.VerticalLayout(list.gameObject, 0, 8f, TextAnchor.UpperLeft, false);
+        RectTransform area = UIKit.Rect("ListArea", careerContent);
+        UIKit.Stretch(area);
+        RectTransform list = ScrollList(area, 8f);
 
         var info = UIKit.Text(list, $"<color={Grey}>Ustalık puanı: öldürme 1 · kafadan vuruş +1 · 200 m üstü +1. Seviyeler kaplama ve kalıcı bonus açar.</color>", 17f, Color.white);
         UIKit.Layout(info, 28f);

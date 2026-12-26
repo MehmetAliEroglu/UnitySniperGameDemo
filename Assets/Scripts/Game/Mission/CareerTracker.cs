@@ -27,6 +27,10 @@ public class CareerTracker : MonoBehaviour
     int killXp, headshotXp, distanceXp, vipXp, multiXp;
     int kills, headshots;
     int masteryPoints;
+    /// <summary>Son atışın yapıldığı tüfek ve 3. yuvadaki tüfeğin topladığı ustalık.</summary>
+    ArmoryItem shotRifle;
+    string otherRifle;
+    int otherMastery;
     int shots, hits;
     int headshotStreak;
     bool streakAwarded;
@@ -37,6 +41,7 @@ public class CareerTracker : MonoBehaviour
     readonly List<string> records = new List<string>();
 
     SniperGunNew gun;
+    bool lastShotSidearm;
     FixedControllerPro player;
     string weaponId;
     ArmoryItem weapon;
@@ -82,6 +87,8 @@ public class CareerTracker : MonoBehaviour
     {
         shots++;
         lastShotScoped = gun && gun.IsScoped;
+        lastShotSidearm = gun && gun.SidearmDrawn;
+        if (gun && !lastShotSidearm) shotRifle = Armory.Get(gun.RifleId);
     }
 
     void OnHit(bool enemy)
@@ -127,11 +134,16 @@ public class CareerTracker : MonoBehaviour
         if (k.multiKill == 2) { multiXp += 100; Count("multikill"); }
         else if (k.multiKill > 2) multiXp += 100;
 
-        if (weapon != null && weapon.style == WeaponStyle.Crossbow) Count("crossbow_kills");
+        if (!lastShotSidearm && shotRifle != null && shotRifle.style == WeaponStyle.Crossbow) Count("crossbow_kills");
         if (player && player.IsProne) Count("prone_kills");
-        if (!lastShotScoped) Count("noscope_kills");
+        // Tabanca öldürmeleri dürbünsüz meydan okumasına ve tüfek ustalığına sayılmaz
+        if (!lastShotScoped && !lastShotSidearm) Count("noscope_kills");
 
-        masteryPoints += mastery;
+        if (!lastShotSidearm)
+        {
+            if (shotRifle == null || shotRifle.id == weaponId) masteryPoints += mastery;
+            else { otherRifle = shotRifle.id; otherMastery += mastery; }
+        }
 
         if (Career.SubmitRecord("longest_kill", k.distance))
             NoteRecord($"En uzun öldürme: {Mathf.RoundToInt(k.distance)} m");
@@ -192,12 +204,13 @@ public class CareerTracker : MonoBehaviour
         if (success)
         {
             Count("missions_won");
-            if (!GameEvents.AlarmActive) Count("ghost_missions");
+            if (!GameEvents.AlarmEverRaised) Count("ghost_missions");
             if (m.Stars >= 3) Count("perfect");
             if (Career.SubmitRecord("best_score", m.Score)) NoteRecord($"En yüksek puan: {m.Score:N0}");
         }
 
         // Silah ustalığı
+        if (otherRifle != null) Career.AddMastery(otherRifle, otherMastery);
         int newMastery = Career.AddMastery(weaponId, masteryPoints);
         if (newMastery >= Career.MasteryThresholds.Length && r.masteryBefore < Career.MasteryThresholds.Length) Count("mastery_max");
         r.masteryAfter = newMastery;
@@ -213,7 +226,7 @@ public class CareerTracker : MonoBehaviour
         {
             r.lines.Add(("Görev tamamlandı", 300));
             r.lines.Add(($"Yıldızlar ({m.Stars})", m.Stars * 100));
-            if (!GameEvents.AlarmActive) r.lines.Add(("Hayalet", 150));
+            if (!GameEvents.AlarmEverRaised) r.lines.Add(("Hayalet", 150));
         }
         if (survival && waves > 0) r.lines.Add(($"Atlatılan dalga ×{waves}", waves * 150 + waves * waves * 10));
         r.lines.AddRange(challengeLines);

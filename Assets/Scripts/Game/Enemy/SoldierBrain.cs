@@ -21,6 +21,12 @@ public partial class SoldierBrain : MonoBehaviour
     public static float AlarmDelayMultiplier = 1f;
     public static float ProneDetectionMultiplier = 1f;
 
+    /// <summary>
+    /// Açık arazi kuralları: askerler ağaçların etrafından dolanır, izini kaybedince bir süre sonra
+    /// günlük işine döner. Küçük bölümlerde kapalıdır (davranış değişmez).
+    /// </summary>
+    public static bool OpenWorld;
+
     /// <summary>Pasif (atış poligonu hedefi): devriye gezer ama görmez, duymaz, karşılık vermez.</summary>
     [System.NonSerialized] public bool Passive;
 
@@ -88,6 +94,9 @@ public partial class SoldierBrain : MonoBehaviour
     int routeIndex;
     float waitTimer;
     bool stationary, preview;
+    float waitMin, waitMax, restMin, restMax;
+    int restIndex;
+    int detourSide = 1;
     float baseYaw, lookYaw, lookTimer;
     float stateTimer;
     Vector3 lastKnownPlayerPos;
@@ -127,6 +136,7 @@ public partial class SoldierBrain : MonoBehaviour
         coverPoints.Clear();
         takenCover.Clear();
         claims.Clear();
+        OpenWorld = false;
     }
 
     /// <summary>Seviyenin siper noktaları (WorldBuilder belirler).</summary>
@@ -150,7 +160,12 @@ public partial class SoldierBrain : MonoBehaviour
         IsVip = spawn.isVip;
         stationary = spawn.stationary || spawn.route == null || spawn.route.Length < 2;
         route = spawn.route;
-        baseYaw = lookYaw = spawn.yaw;
+        baseYaw = lookYaw = guardYaw = spawn.yaw;
+        accuracyScale = spawn.accuracy;
+        warningShots = spawn.warningShots;
+        if (TryGetComponent(out EnemyHealth ownHealth)) ownHealth.Wounded += OnWounded;
+        waitMin = spawn.waitMin; waitMax = spawn.waitMax;
+        restMin = spawn.restMin; restMax = spawn.restMax; restIndex = spawn.restIndex;
         if (IsVip) { walkSpeed *= 0.8f; damage *= 0.6f; }
         if (spawn.sniper) MakeSniper();
 
@@ -322,7 +337,8 @@ public partial class SoldierBrain : MonoBehaviour
         return true;
     }
 
-    readonly RaycastHit[] rayHits = new RaycastHit[8];
+    // Uzun ışınlar kalabalık haritada çok nesneye değer; küçük tampon en yakın engeli kaçırabilir
+    readonly RaycastHit[] rayHits = new RaycastHit[32];
 
     bool IsPlayerCollider(Collider c)
     {
@@ -353,6 +369,8 @@ public partial class SoldierBrain : MonoBehaviour
             return;
         }
 
+        if (FollowReturnPath()) return;   // çatışmadan sonra geldiği yoldan devriyesine döner
+
         if (waitTimer > 0f)
         {
             waitTimer -= dt;
@@ -364,8 +382,9 @@ public partial class SoldierBrain : MonoBehaviour
         Vector3 target = route[routeIndex];
         if (FlatDistance(transform.position, target) < 0.3f)
         {
+            bool rest = restMax > 0f && (routeIndex == 0 || routeIndex == restIndex);
             routeIndex = (routeIndex + 1) % route.Length;
-            waitTimer = Random.Range(1f, 3.5f);
+            waitTimer = rest ? Random.Range(restMin, restMax) : waitMax > 0f ? Random.Range(waitMin, waitMax) : Random.Range(1f, 3.5f);
             baseYaw = transform.eulerAngles.y;
             return;
         }
@@ -391,19 +410,15 @@ public partial class SoldierBrain : MonoBehaviour
     {
         stateTimer += dt;
         UpdateTactics(dt, false);   // tehdide göre siper al, peek ile tara
-
-        if (stateTimer > 30f && awareness < 0.2f)
-        {
-            ReleaseCover();
-            crouched = false;
-            baseYaw = transform.eulerAngles.y;
-            SetState(State.Patrol);
-        }
+        if (stateTimer > 30f && awareness < 0.2f) ReturnToPatrol();
     }
 
     void UpdateCombat(float dt)
     {
+        if (canSeePlayer) lastSeenTime = Time.time;
+        if (UpdateLostContact(dt)) return;
         if (IsSniper) { UpdateSniperCombat(dt); return; }
+        UpdatePush(dt);
         // Siper - peek - ateş - yer değiştir; destek bastırır, kuşatıcı ilerler (SoldierBrain.Tactics.cs)
         UpdateTactics(dt, true);
     }
@@ -594,7 +609,7 @@ public partial class SoldierBrain : MonoBehaviour
         if (player) lastKnownPlayerPos = player.transform.position;
         SetState(State.Combat);
         reactionTimer = 0.8f;
-        if (preview || GameEvents.AlarmActive) return;
+        if (preview || (GameEvents.AlarmActive && !GameEvents.RegionalAlarm)) return;
         if (raiseAlarmNow) GameEvents.RaiseAlarm(transform.position);
         else alarmTimer = alarmDelay * AlarmDelayMultiplier;
     }
@@ -652,6 +667,7 @@ public partial class SoldierBrain : MonoBehaviour
     void OnAlarm(Vector3 source)
     {
         if (preview || !player || Passive) return;
+        if ((source - transform.position).sqrMagnitude > GameEvents.AlarmRadius * GameEvents.AlarmRadius) return;
         if (state != State.Combat)
         {
             // Alarm çalınca herkes oyuncunun kabaca yerini öğrenir
@@ -727,8 +743,9 @@ public partial class SoldierBrain : MonoBehaviour
         if (moving)
         {
             Vector3 to = moveTarget - pos; to.y = 0f;
-            float speed = running ? runSpeed : walkSpeed;
+            float speed = running ? RunSpeedNow : walkSpeed;
             float step = Mathf.Min(speed * dt, to.magnitude);
+            if (OpenWorld && to.sqrMagnitude > 1f) to = Detour(pos, to, step + 0.6f);
             if (to.sqrMagnitude > 0.0001f && !IsPathClear(pos, pos + to.normalized * (step + 0.35f)))
             {
                 // Önünde engel var: duvarın içinden geçme
@@ -745,16 +762,44 @@ public partial class SoldierBrain : MonoBehaviour
                 if (!running && state == State.Patrol) lookYaw = yaw;
             }
 
-            // Zemine yapış
-            if (GroundBelow(pos, out float groundY)) pos.y = groundY;
+        }
+
+        // Zemine yapış. Boşta kaldıysa (bastığı şey yıkıldı, itildi...) havada durmaz, düşer
+        groundTimer -= dt;
+        if (moving || fallSpeed > 0f || (groundTimer <= 0f && !(transform.parent && transform.parent.GetComponentInParent<ConvoyVehicle>())))
+        {
+            groundTimer = 0.4f;
+            if (GroundBelow(pos, out float groundY))
+            {
+                if (pos.y - groundY < 0.5f) fallSpeed = 0f;
+                else fallSpeed += 9.81f * dt;
+                pos.y = fallSpeed > 0f ? Mathf.Max(groundY, pos.y - fallSpeed * dt) : groundY;
+            }
         }
 
         transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
     }
 
+    /// <summary>Önü kapalıysa (ağaç, kaya) hedefe en yakın açık yöne sapar. Bir kez seçtiği taraftan dolanır, titremez.</summary>
+    Vector3 Detour(Vector3 pos, Vector3 to, float reach)
+    {
+        Vector3 dir = to.normalized;
+        if (IsPathClear(pos, pos + dir * reach)) return to;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (float a = 30f; a <= 90f; a += 30f)
+            {
+                Vector3 d = Quaternion.Euler(0f, a * detourSide, 0f) * dir;
+                if (IsPathClear(pos, pos + d * reach)) return d * to.magnitude;
+            }
+            detourSide = -detourSide;
+        }
+        return to;
+    }
+
     void Animate(float dt)
     {
-        float speed = moving ? (running ? runSpeed : walkSpeed) : 0f;
+        float speed = moving ? (running ? RunSpeedNow : walkSpeed) : 0f;
         crouchBlend = Mathf.MoveTowards(crouchBlend, crouched ? 1f : 0f, dt * 3.5f);
 
         if (anim)
@@ -851,22 +896,27 @@ public partial class SoldierBrain : MonoBehaviour
         }
     }
 
-    /// <summary>Kendi uzuvlarını (ragdoll parçaları) atlayarak altındaki zemini bulur.</summary>
+    float groundTimer, fallSpeed;
+
+    /// <summary>
+    /// Altındaki zemini bulur. Askerler, cesetler ve yere düşen silahlar zemin sayılmaz: yoksa yan yana gelen
+    /// iki asker birbirinin üstüne basa basa havaya yükselir.
+    /// </summary>
     bool GroundBelow(Vector3 pos, out float y)
     {
         y = pos.y;
-        int count = Physics.RaycastNonAlloc(pos + Vector3.up * 1.2f, Vector3.down, groundHits, 3f, ~(1 << 2), QueryTriggerInteraction.Ignore);
+        int count = Physics.RaycastNonAlloc(pos + Vector3.up * 1.2f, Vector3.down, groundHits, 60f, ~(1 << 2), QueryTriggerInteraction.Ignore);
         float best = float.MaxValue;
         bool found = false;
         for (int i = 0; i < count; i++)
         {
-            if (groundHits[i].collider.transform.IsChildOf(transform)) continue;
+            if (groundHits[i].rigidbody) continue;
             if (groundHits[i].distance < best) { best = groundHits[i].distance; y = groundHits[i].point.y; found = true; }
         }
         return found;
     }
 
-    readonly RaycastHit[] groundHits = new RaycastHit[8];
+    readonly RaycastHit[] groundHits = new RaycastHit[24];
 
     static float FlatDistance(Vector3 a, Vector3 b)
     {
@@ -908,16 +958,22 @@ public partial class SoldierBrain : MonoBehaviour
             if (player.IsProne) accuracy *= 0.4f;
             else if (player.IsCrouched) accuracy *= 0.55f;
             accuracy *= 1f - suppression * 0.6f;                              // bastırılmışken isabetsiz
+            if (ArmWounded) accuracy *= 0.45f;                                // kolundan yaralı
+            accuracy *= accuracyScale;
             if (player.Velocity.sqrMagnitude > 9f) accuracy *= 0.7f;
-            accuracy = Mathf.Clamp(accuracy, 0.04f, 0.65f);
+            accuracy = Mathf.Clamp(accuracy, 0.03f, 0.65f);
         }
 
-        bool hit = Random.value < accuracy;
+        bool warning = warningShots > 0;
+        if (warning) warningShots--;
+        bool hit = !warning && Random.value < accuracy;
         Vector3 target = playerEye.position + Vector3.down * 0.4f;
         if (!hit)
         {
             Vector3 side = Vector3.Cross(Vector3.up, (target - from).normalized);
             target += side * Random.Range(-2.5f, 2.5f) + Vector3.up * Random.Range(-1.2f, 1.5f);
+            // Uyarı atışı: yakınından geçer ama asla değmez
+            if (warning) target = playerEye.position + side * (Random.value < 0.5f ? -1f : 1f) * Random.Range(1f, 1.8f) + Vector3.up * Random.Range(-0.2f, 0.5f);
         }
 
         if (IsSniper) Sfx.Play3D(Sfx.Gunshot, from, 1f, 25f, 600f);

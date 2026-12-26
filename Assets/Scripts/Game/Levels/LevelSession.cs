@@ -23,8 +23,11 @@ public static class LevelSession
     public static bool IsSurvival { get; private set; }
     /// <summary>Atış poligonu / serbest mod oynanıyor mu?</summary>
     public static bool IsSandbox { get; private set; }
-    public static LevelInfo Current => IsSandbox ? LevelCatalog.Range : IsSurvival ? LevelCatalog.Survival : LevelCatalog.Get(CurrentIndex);
-    public static bool HasNext => !IsSurvival && !IsSandbox && CurrentIndex + 1 < LevelCatalog.Count;
+    /// <summary>Açık arazi oynanıyor mu? (Tekrar oyna aynı haritayı açar.)</summary>
+    public static bool IsFrontier { get; private set; }
+    static LevelInfo frontier;
+    public static LevelInfo Current => IsFrontier ? frontier : IsSandbox ? LevelCatalog.Range : IsSurvival ? LevelCatalog.Survival : LevelCatalog.Get(CurrentIndex);
+    public static bool HasNext => !IsFrontier && !IsSurvival && !IsSandbox && CurrentIndex + 1 < LevelCatalog.Count;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -32,12 +35,14 @@ public static class LevelSession
         CurrentIndex = 0;
         IsSurvival = false;
         IsSandbox = false;
+        IsFrontier = false;
     }
 
     public static void PlaySurvival()
     {
         IsSurvival = true;
         IsSandbox = false;
+        IsFrontier = false;
         LoadScene(GameSceneName);
     }
 
@@ -45,6 +50,17 @@ public static class LevelSession
     {
         IsSandbox = true;
         IsSurvival = false;
+        IsFrontier = false;
+        LoadScene(GameSceneName);
+    }
+
+    /// <summary>Açık araziyi verilen haritayla açar. Aynı seed hep aynı haritadır.</summary>
+    public static void PlayFrontier(int seed)
+    {
+        IsFrontier = true;
+        IsSandbox = false;
+        IsSurvival = false;
+        frontier = LevelCatalog.Frontier(seed);
         LoadScene(GameSceneName);
     }
 
@@ -65,6 +81,7 @@ public static class LevelSession
     {
         IsSurvival = false;
         IsSandbox = false;
+        IsFrontier = false;
         CurrentIndex = Mathf.Clamp(index, 0, LevelCatalog.Count - 1);
         LoadScene(GameSceneName);
     }

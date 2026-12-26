@@ -84,8 +84,26 @@ public class WorldKit
         go.transform.localScale = scale;
         go.GetComponent<MeshRenderer>().sharedMaterial = mat;
         if (!collider) Object.DestroyImmediate(go.GetComponent<Collider>());
+        else FitCollider(go, type, scale);
         go.isStatic = isStatic;
         return go;
+    }
+
+    /// <summary>
+    /// Unity'nin hazır silindir ve küre collider'ları ölçekle yassılaşmaz: silindir kapsül olur (7 m'lik
+    /// ince bir pist 7 m yarıçaplı görünmez küreye dönüşür), elips en uzun ekseni kadar bir küre olur.
+    /// Bu şekillerde görünen mesh'in kendisini kullan; mermi boşluğa çarpmasın.
+    /// </summary>
+    static void FitCollider(GameObject go, PrimitiveType type, Vector3 scale)
+    {
+        bool cylinder = type == PrimitiveType.Cylinder;
+        float min = Mathf.Min(scale.x, Mathf.Min(scale.y, scale.z)), max = Mathf.Max(scale.x, Mathf.Max(scale.y, scale.z));
+        bool ellipsoid = type == PrimitiveType.Sphere && max > min * 1.02f;
+        if (!cylinder && !ellipsoid) return;
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        var mc = go.AddComponent<MeshCollider>();
+        mc.sharedMesh = go.GetComponent<MeshFilter>().sharedMesh;
+        mc.convex = cylinder;   // dışbükey: içi dolu sayılır (askerler içine girmesin)
     }
 
     /// <summary>Merkezden kutu.</summary>
@@ -303,26 +321,76 @@ public class WorldKit
             Barrel(pos + new Vector3(Range(-0.8f, 0.8f), 0f, Range(-0.8f, 0.8f)), color);
     }
 
+    /// <summary>
+    /// Atış mazgalı: iki yanı yüksek, ortası alçak kum torbası. Ayakta ve eğilerek yanlarda korunulur,
+    /// yatarak ortadan ateş edilir. centerOffset: alçak kısım hat boyunca ne kadar kaysın.
+    /// outward: siperin dışına (düşmana) bakan yön; alçak sıra o tarafa yaslanır ki aşağısı görülsün.
+    /// </summary>
+    public void FiringPort(Vector3 from, Vector3 to, float height, Vector3 outward, Color color, float centerOffset = 0f)
+    {
+        const float half = 1.7f;
+        Vector3 dir = (to - from).normalized;
+        Vector3 mid = (from + to) * 0.5f + dir * centerOffset;
+        Sandbags(from, mid - dir * (half + 0.1f), height, color);
+        Sandbags(mid + dir * (half + 0.1f), to, height, color);
+        Vector3 o = outward.normalized * 0.4f;
+        Sandbags(mid - dir * half + o, mid + dir * half + o, PortHeight, color, 0.36f);
+    }
+
+    /// <summary>Mazgalın alçak kısmının yüksekliği (yatan oyuncunun gözü 0,6 m'de).</summary>
+    public const float PortHeight = 0.45f;
+
     /// <summary>İki nokta arası kum torbası duvarı (siper).</summary>
-    public void Sandbags(Vector3 from, Vector3 to, float height, Color color)
+    public void Sandbags(Vector3 from, Vector3 to, float height, Color color, float thickness = 0.75f)
     {
         Vector3 dir = to - from; dir.y = 0f;
         float length = dir.magnitude;
         if (length < 0.1f) return;
         float yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
         Vector3 mid = (from + to) * 0.5f;
-        int rows = Mathf.Max(1, Mathf.RoundToInt(height / 0.3f));
+        // Sıra yüksekliği siperin yüksekliğine tam bölünür: görünen tepe ile çarpışma kutusu aynı hizada
+        int rows = Mathf.Max(1, Mathf.RoundToInt(height / 0.29f));
+        float rowH = height / rows;
         for (int r = 0; r < rows; r++)
         {
             float offset = (r % 2) * 0.25f;
-            Box(mid + Vector3.up * (0.15f + r * 0.3f) + Rot(yaw, new Vector3(0f, 0f, offset - 0.12f)),
-                new Vector3(0.75f, 0.3f, length + 0.2f - offset), Vary(color, 0.04f), yaw, r == 0, null, true, 0.05f);
+            Box(mid + Vector3.up * (rowH * (r + 0.5f)) + Rot(yaw, new Vector3(0f, 0f, offset - 0.12f)),
+                new Vector3(thickness, rowH, length + 0.2f - offset), Vary(color, 0.04f), yaw, false, null, true, 0.05f);
         }
         // tek parça collider (siper)
         var col = new GameObject("SandbagCollider");
         col.transform.SetParent(staticRoot, false);
         col.transform.SetPositionAndRotation(mid + Vector3.up * height * 0.5f, Quaternion.Euler(0f, yaw, 0f));
-        col.AddComponent<BoxCollider>().size = new Vector3(0.75f, height, length + 0.2f);
+        col.AddComponent<BoxCollider>().size = new Vector3(thickness, height, length + 0.2f);
+    }
+
+    /// <summary>
+    /// Park hâlinde helikopter. Her parçanın çarpışması görünen şekline oturur: mermi kuyruğun altından,
+    /// kızakların arasından geçer. Pervane yalnızca görseldir.
+    /// </summary>
+    public void Helicopter(Vector3 ground, Color body, Color metal)
+    {
+        Color glass = new Color(0.1f, 0.16f, 0.2f), dark = body * 0.7f;
+        Sphere(ground + new Vector3(0f, 1.95f, 0f), new Vector3(2.5f, 2.3f, 5.4f), body);                         // gövde
+        Sphere(ground + new Vector3(0f, 2.1f, -1.35f), new Vector3(2.2f, 1.75f, 3.1f), glass);                    // kokpit camı
+        Box(ground + new Vector3(0f, 3.05f, 0.35f), new Vector3(1.1f, 0.6f, 2.3f), dark);                         // motor
+        Box(ground + new Vector3(0f, 2.35f, 4.3f), new Vector3(0.5f, 0.55f, 4.2f), body);                         // kuyruk
+        Box(ground + new Vector3(0f, 3.0f, 6.2f), new Vector3(0.14f, 1.7f, 0.8f), dark);                          // dikey kanat
+        Box(ground + new Vector3(0f, 2.45f, 5.5f), new Vector3(2.1f, 0.1f, 0.5f), dark);                          // yatay kanat
+        Cylinder(ground + new Vector3(0f, 3.3f, 0f), 0.13f, 0.4f, metal);                                         // mil
+        foreach (float side in new[] { -1f, 1f })
+        {
+            Box(ground + new Vector3(side * 1.1f, 0.18f, -0.1f), new Vector3(0.12f, 0.12f, 4.2f), metal);         // kızak
+            foreach (float z in new[] { -1.2f, 1f })
+                Box(ground + new Vector3(side * 0.95f, 0.55f, z), new Vector3(0.1f, 0.75f, 0.1f), metal);
+            Box(ground + new Vector3(side * 1.22f, 1.95f, 0.75f), new Vector3(0.06f, 1.2f, 1.2f), dark, 0f, false);   // kapı
+        }
+        var rotor = new GameObject("Rotor").transform;
+        rotor.SetParent(dynamicRoot, false);
+        rotor.position = ground + new Vector3(0f, 3.7f, 0f);
+        Box(rotor.position, new Vector3(10.5f, 0.06f, 0.35f), metal, 0f, false, rotor, false);
+        Box(rotor.position, new Vector3(0.35f, 0.06f, 10.5f), metal, 0f, false, rotor, false);
+        rotor.gameObject.AddComponent<Spinner>().degreesPerSecond = 12f;
     }
 
     public void Pine(Vector3 pos, float scale, Color leaves, Color trunk, Color? snow = null)

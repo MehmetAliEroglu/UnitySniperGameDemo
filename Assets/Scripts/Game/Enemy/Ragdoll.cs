@@ -59,16 +59,16 @@ public class Ragdoll : MonoBehaviour, IDeathReaction
         foreach (string side in new[] { "L", "R" })
         {
             Transform upper = Bone("UpperArm." + side), lower = Bone("LowerArm." + side), fist = Bone("Fist." + side);
-            if (upper && lower) rag.AddLimb(upper, lower, 2.5f, 0.18f, torso, 40f, 70f, 50f);
-            if (lower && fist) rag.AddLimb(lower, fist, 2f, 0.16f, upper, 10f, 70f, 8f);
+            if (upper && lower) rag.AddLimb(BodyPart.Arm, upper, lower, 2.5f, 0.18f, torso, 40f, 70f, 50f);
+            if (lower && fist) rag.AddLimb(BodyPart.Arm, lower, fist, 2f, 0.16f, upper, 10f, 70f, 8f);
         }
 
         // Bacaklar
         foreach (string side in new[] { "L", "R" })
         {
             Transform upper = Bone("UpperLeg." + side), lower = Bone("LowerLeg." + side), foot = Bone("Foot." + side);
-            if (upper && lower) rag.AddLimb(upper, lower, 7f, 0.2f, hips, 15f, 55f, 25f);
-            if (lower && foot) rag.AddLimb(lower, foot, 4f, 0.17f, upper, 5f, 65f, 6f);
+            if (upper && lower) rag.AddLimb(BodyPart.Leg, upper, lower, 7f, 0.2f, hips, 15f, 55f, 25f);
+            if (lower && foot) rag.AddLimb(BodyPart.Leg, lower, foot, 4f, 0.17f, upper, 5f, 65f, 6f);
         }
 
         if (!rag.IsBuilt)
@@ -210,13 +210,14 @@ public class Ragdoll : MonoBehaviour, IDeathReaction
         return true;
     }
 
-    void AddLimb(Transform bone, Transform end, float mass, float radiusRatio, Transform parentBone, float twist, float swing1, float swing2)
+    void AddLimb(BodyPart region, Transform bone, Transform end, float mass, float radiusRatio, Transform parentBone, float twist, float swing1, float swing2)
     {
         Part part = NewPart(bone, mass, parentBone);
         Vector3 local = bone.InverseTransformPoint(end.position);
         int axis = MajorAxis(local);
         float length = Mathf.Abs(local[axis]);
 
+        bone.gameObject.AddComponent<BodyPartTag>().part = region;
         var capsule = bone.gameObject.AddComponent<CapsuleCollider>();
         capsule.direction = axis;
         capsule.radius = Mathf.Max(0.0001f, length * radiusRatio);
@@ -259,6 +260,7 @@ public class Ragdoll : MonoBehaviour, IDeathReaction
         if (!soldierAnimator) soldierAnimator = GetComponent<SoldierAnimator>();
         if (soldierAnimator) soldierAnimator.StopForRagdoll();
         if (animator) animator.enabled = false;
+        AttachLooseBones();
 
         // Kök gövde collider'ı varsa (eski kurulum) ragdoll'u engellemesin
         foreach (Collider c in GetComponents<Collider>()) c.enabled = false;
@@ -284,6 +286,27 @@ public class Ragdoll : MonoBehaviour, IDeathReaction
 
         DropWeapon(dir);
         BodyFallSound.Attach(parts[0].body, transform);
+    }
+
+    /// <summary>
+    /// Bu iskelette ayak kemikleri bacağa değil köke bağlı (animasyonda IK için). Bacağa bağlanmazsa vücut
+    /// düşerken ayaklar öldüğü yerde kalır ve bacaklar lastik gibi uzar.
+    /// </summary>
+    void AttachLooseBones()
+    {
+        foreach (string side in new[] { "L", "R" })
+        {
+            Transform foot = FindDeep(transform, "Foot." + side), leg = FindDeep(transform, "LowerLeg." + side);
+            if (foot && leg && !foot.IsChildOf(leg)) foot.SetParent(leg, true);
+        }
+
+        // Kalçanın üstündeki taşıyıcı kemikler (Bone/Body) de yerinde kalıp kalça derisini çekmesin
+        Transform hips = FindDeep(transform, "Hips");
+        Transform carrier = hips ? hips.parent : null;
+        if (!carrier || carrier.name != "Body" || !carrier.parent || !carrier.parent.parent) return;
+        Transform armature = carrier.parent.parent;
+        for (int i = carrier.childCount - 1; i >= 0; i--) carrier.GetChild(i).SetParent(armature, true);
+        carrier.parent.SetParent(hips, true);
     }
 
     void DropWeapon(Vector3 dir)

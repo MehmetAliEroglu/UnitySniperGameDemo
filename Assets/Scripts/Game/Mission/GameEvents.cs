@@ -43,6 +43,11 @@ public static class GameEvents
 
     /// <summary>Bu sahnede alarm çaldı mı?</summary>
     public static bool AlarmActive { get; private set; }
+    /// <summary>Bu görevde alarm hiç çaldı mı? (Düşman sakinleşip alarm sönse de true kalır: gizlilik bonusları için.)</summary>
+    public static bool AlarmEverRaised { get; private set; }
+
+    /// <summary>Düşman teması kaybedip devriyeye döndü: alarm söner, yeniden çalabilir.</summary>
+    public static void CalmAlarm() => AlarmActive = false;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -57,11 +62,21 @@ public static class GameEvents
         AlarmRaised = null;
         PlayerDamaged = null;
         PlayerDied = null;
-        AlarmActive = false;
+        AlarmActive = AlarmEverRaised = false;
+        AlarmRadius = float.PositiveInfinity;
     }
 
     /// <summary>Yeni sahne/level başlarken çağrılır.</summary>
-    public static void ResetLevelState() => AlarmActive = false;
+    public static void ResetLevelState()
+    {
+        AlarmActive = AlarmEverRaised = false;
+        AlarmRadius = float.PositiveInfinity;
+    }
+
+    /// <summary>Alarmı duyan mesafe. Sonsuz: bütün harita (küçük bölümler). Açık arazide sadece yakındakiler duyar.</summary>
+    public static float AlarmRadius = float.PositiveInfinity;
+    /// <summary>Alarm bölgesel mi (bir yerde çalması başka yerde yeniden çalmasını engellemez)?</summary>
+    public static bool RegionalAlarm => !float.IsPositiveInfinity(AlarmRadius);
 
     public static void RaiseEnemyKilled(EnemyHealth enemy, bool headshot) => EnemyKilled?.Invoke(enemy, headshot);
     public static void RaiseKillConfirmed(KillInfo info) => KillConfirmed?.Invoke(info);
@@ -73,11 +88,11 @@ public static class GameEvents
     public static void RaisePlayerDamaged(float amount, Vector3 from) => PlayerDamaged?.Invoke(amount, from);
     public static void RaisePlayerDied() => PlayerDied?.Invoke();
 
-    /// <summary>Alarmı çalar (sahne başına bir kez yayınlanır).</summary>
+    /// <summary>Alarmı çalar (alarm sürerken tekrar yayınlanmaz; bölgesel alarmda her bölge ayrı).</summary>
     public static void RaiseAlarm(Vector3 source)
     {
-        if (AlarmActive) return;
-        AlarmActive = true;
+        if (AlarmActive && !RegionalAlarm) return;
+        AlarmActive = AlarmEverRaised = true;
         AlarmRaised?.Invoke(source);
     }
 }

@@ -169,8 +169,8 @@ public class MissionUI : MonoBehaviour
             $"<color={GoldHex}>KONTROLLER</color>\n" +
             "WASD hareket  ·  Shift koş  ·  C eğil  ·  Z yüzüstü yat (iki ayak)  ·  Boşluk zıpla\n" +
             "Sağ tık dürbün  ·  Shift (dürbünde) nefes tut  ·  F odaklan\n" +
-            "Sol tık ateş  ·  R şarjör  ·  B mermi kamerası  ·  M harita\n" +
-            "Dürbünde fare tekerleği: yakınlaştırma (4x-12x)  ·  Q/E: sıfırlama mesafesi\n" +
+            "Sol tık ateş  ·  R şarjör  ·  1/2/3 ya da tekerlek: silah değiştir  ·  B mermi kamerası  ·  M harita\n" +
+            "Nişan alırken tekerlek: yakınlaştırma (4x-12x)  ·  Q/E: sıfırlama mesafesi\n" +
             "Dürbündeki çentikler (2, 3, 4…) o mesafede merminin düşeceği yeri gösterir, rüzgâr dahil\n" +
             "Dürbünde T / orta tık: düşmanı işaretle  ·  SES MASKESİ sırasında atışlar duyulmaz\n" +
             "Dürbünsüz atış isabetsizdir; dürbüne girince yarım saniye bekle, mermi tam nişangâha gitsin",

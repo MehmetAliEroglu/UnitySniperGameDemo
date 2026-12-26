@@ -213,7 +213,7 @@ public class MissionManager : MonoBehaviour
             IsNewBest = LevelProgress.SubmitStars(levelId, Stars);
 
             AddEndBonus("Görev tamamlandı", 500);
-            if (!GameEvents.AlarmActive) AddEndBonus("Hayalet: alarm çalmadı", 400);
+            if (!GameEvents.AlarmEverRaised) AddEndBonus("Hayalet: alarm çalmadı", 400);
             if (bonus > 0) AddEndBonus($"Bonus görevler ({bonus})", bonus * 250);
             if (ShotsFired > 0 && Accuracy >= 0.8f) AddEndBonus("Keskin göz: %80+ isabet", 300);
         }

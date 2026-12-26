@@ -87,10 +87,10 @@ public static class ImpactFX
 
     // =====================================================================
     /// <summary>Mermi çarpması: yüzeye göre efekt + ses (+ kan izi). quietFar: uzak çarpmalar duyulmaz.</summary>
-    public static void Play(RaycastHit hit, Vector3 direction, bool headshot = false, float soundRange = 140f)
+    public static void Play(RaycastHit hit, Vector3 direction, bool headshot = false, float soundRange = 140f, Surface? force = null)
     {
         Ensure();
-        Surface s = Classify(hit.collider, hit.normal);
+        Surface s = force ?? Classify(hit.collider, hit.normal);
         Vector3 n = hit.normal.sqrMagnitude > 0.01f ? hit.normal : -direction;
         Vector3 p = hit.point + n * 0.03f;
         Color baseColor = SurfaceColor(hit.collider) ?? DefaultColor(s);
@@ -132,6 +132,26 @@ public static class ImpactFX
 
         AudioClip clip = Sfx.SurfaceImpact(s);
         if (clip) Sfx.Play3D(clip, hit.point, s == Surface.Metal ? 0.9f : 0.75f, 3f, s == Surface.Metal ? soundRange * 1.6f : soundRange);
+    }
+
+    /// <summary>El bombası patlaması: parlama, kıvılcım, savrulan toprak ve duman.</summary>
+    public static void Explosion(Vector3 p)
+    {
+        Ensure();
+        Vector3 up = Vector3.up;
+        p += up * 0.15f;
+        Color ground = DefaultColor(GroundSurface());
+        Spray(sparks, p, up, 1f, 40, 6f, 18f, new Color(5f, 2.6f, 0.8f, 1f), 0.03f, 0.08f, 0.15f, 0.5f);
+        Spray(debris, p, up, 0.75f, 40, 5f, 14f, ground * 0.55f, 0.05f, 0.14f, 0.8f, 1.6f);
+        Spray(dust, p, up, 0.9f, 26, 2f, 7f, WithAlpha(ground, 0.75f), 0.6f, 1.4f, 1.2f, 2.6f);
+        Spray(dust, p, up, 0.5f, 12, 1f, 4f, new Color(0.16f, 0.15f, 0.14f, 0.7f), 0.8f, 1.6f, 1.6f, 3f);
+        var flash = new GameObject("ExplosionLight").AddComponent<Light>();
+        flash.transform.position = p + up * 0.8f;
+        flash.type = LightType.Point;
+        flash.color = new Color(1f, 0.65f, 0.3f);
+        flash.range = 16f;
+        flash.intensity = 9f;
+        Object.Destroy(flash.gameObject, 0.09f);
     }
 
     /// <summary>Yerde toz bulutu (yatarken atışın namlu ağzı tozu vb.).</summary>

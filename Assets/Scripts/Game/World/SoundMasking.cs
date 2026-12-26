@@ -32,6 +32,15 @@ public class SoundMasking : MonoBehaviour
         TimeToNext = -1f;
     }
 
+    /// <summary>Başka bir gürültü (hava saldırısı) da atışları bastırabilir.</summary>
+    public static void Trigger(string name, float seconds)
+    {
+        if (Remaining >= seconds) return;
+        duration = seconds;
+        activeUntil = Time.time + seconds;
+        EventName = name;
+    }
+
     string eventName;
     AudioClip clip;
     float eventDuration;

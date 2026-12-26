@@ -42,6 +42,10 @@ public class AmbienceDirector : MonoBehaviour
             case WorldTheme.Snow:
                 AddShot(AmbienceSynth.Crow, 10f, 22f, 0.55f);
                 break;
+            case WorldTheme.Frontier:
+                AddShot(AmbienceSynth.Crow, 16f, 34f, 0.4f);
+                AddShot(AmbienceSynth.Bird, 9f, 22f, 0.3f);
+                break;
             case WorldTheme.Survival:
                 AddShot(AmbienceSynth.Crow, 8f, 18f, 0.5f);
                 break;

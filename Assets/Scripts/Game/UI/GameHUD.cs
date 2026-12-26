@@ -201,6 +201,7 @@ public class GameHUD : MonoBehaviour
         UpdateAmmo();
         UpdateAlarm(dt);
         UpdateDamage(dt);
+        UpdateHeartbeat(dt);
         UpdateMarkers(cinematic);
         UpdateBallistics(cinematic);
         UpdateVitals(cinematic);
@@ -279,20 +280,20 @@ public class GameHUD : MonoBehaviour
     void UpdateAmmo()
     {
         if (!gun) { ammoText.text = ""; return; }
-        string reserve = gun.InfiniteReserve ? "∞" : gun.ReserveAmmo.ToString();
-        string magColor = gun.AmmoInMagazine == 0 ? "#FF6A5E" : "#FFFFFF";
-        ammoText.text = $"<color={magColor}>{gun.AmmoInMagazine}</color><size=32><color=#9A9A9A> / {reserve}</color></size>";
+        string reserve = gun.InfiniteReserve ? "∞" : gun.ActiveReserve.ToString();
+        string magColor = gun.ActiveAmmo == 0 ? "#FF6A5E" : "#FFFFFF";
+        ammoText.text = $"<color={magColor}>{gun.ActiveAmmo}</color><size=32><color=#9A9A9A> / {reserve}</color></size>";
 
-        if (gun.IsReloading)
+        if (gun.ActiveReloading)
         {
             ammoHint.text = "ŞARJÖR DEĞİŞTİRİLİYOR";
-            reloadBar.rectTransform.sizeDelta = new Vector2(220f * gun.ReloadProgress, 4f);
+            reloadBar.rectTransform.sizeDelta = new Vector2(220f * gun.ActiveReloadProgress, 4f);
         }
         else
         {
             reloadBar.rectTransform.sizeDelta = new Vector2(0f, 4f);
-            ammoHint.text = gun.AmmoInMagazine == 0
-                ? (gun.ReserveAmmo > 0 ? "R: ŞARJÖR DEĞİŞTİR" : "MERMİ BİTTİ")
+            ammoHint.text = gun.ActiveAmmo == 0
+                ? (gun.ActiveReserve > 0 ? "R: ŞARJÖR DEĞİŞTİR" : "MERMİ BİTTİ")
                 : "";
         }
     }
@@ -316,7 +317,15 @@ public class GameHUD : MonoBehaviour
         bool spotted = false;
         foreach (Searchlight s in Searchlight.All) if (s.SeesPlayer && !GameEvents.AlarmActive) { spotted = true; break; }
 
-        if (sniperAim >= 0f && mission && mission.IsPlaying)
+        Grenade grenade = NearestGrenade(out float grenadeDistance);
+        PressureDirector pressure = PressureDirector.Instance;
+        if (grenade && mission && mission.IsPlaying)
+        {
+            warningText.text = $"EL BOMBASI!  {DirectionArrow(grenade.transform.position)}  {grenadeDistance:0} m  <size=17>— uzaklaş ya da siper al</size>";
+            warningText.color = UIKit.Red;
+            warningText.alpha = 0.7f + 0.3f * Mathf.Sin(Time.unscaledTime * 22f);
+        }
+        else if (sniperAim >= 0f && mission && mission.IsPlaying)
         {
             warningText.text = "KESKİN NİŞANCI NİŞAN ALIYOR — SİPER AL!";
             warningText.color = UIKit.Red;
@@ -327,6 +336,12 @@ public class GameHUD : MonoBehaviour
             warningText.text = "PROJEKTÖR IŞIĞINDASIN!";
             warningText.color = UIKit.Red;
             warningText.alpha = 0.6f + 0.4f * Mathf.Sin(Time.unscaledTime * 12f);
+        }
+        else if (pressure && pressure.NearestPusher > 0f && pressure.NearestPusher < 55f && mission && mission.IsPlaying)
+        {
+            warningText.text = $"DÜŞMAN YAKLAŞIYOR  {DirectionArrow(pressure.NearestPusherPosition)}  {pressure.NearestPusher:0} m";
+            warningText.color = Color.Lerp(UIKit.Gold, UIKit.Red, pressure.Tension);
+            warningText.alpha = 0.6f + 0.25f * Mathf.Sin(Time.unscaledTime * Mathf.Lerp(3f, 9f, pressure.Tension));
         }
         else if (bodyFoundTimer > 0f)
         {
@@ -344,7 +359,47 @@ public class GameHUD : MonoBehaviour
         else warningText.text = "";
     }
 
-    float bodyFoundTimer;
+    float bodyFoundTimer, heartTimer;
+
+    const float GrenadeWarnRange = 11f;
+
+    Grenade NearestGrenade(out float distance)
+    {
+        distance = float.MaxValue;
+        Grenade best = null;
+        if (!player) return null;
+        foreach (Grenade g in Grenade.All)
+        {
+            float d = Vector3.Distance(g.transform.position, player.transform.position);
+            if (d < distance) { distance = d; best = g; }
+        }
+        return distance < GrenadeWarnRange ? best : null;
+    }
+
+    /// <summary>Oyuncunun baktığı yöne göre ok: ön ↑, sağ →, arka ↓, sol ←.</summary>
+    string DirectionArrow(Vector3 world)
+    {
+        if (!player) return "";
+        Vector3 to = world - player.transform.position;
+        float a = Mathf.DeltaAngle(player.Yaw, Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg);
+        if (Mathf.Abs(a) < 45f) return "↑";
+        if (Mathf.Abs(a) > 135f) return "↓";
+        return a > 0f ? "→" : "←";
+    }
+
+    /// <summary>Can azaldıkça ya da düşman yaklaştıkça hızlanan kalp atışı.</summary>
+    void UpdateHeartbeat(float dt)
+    {
+        if (!mission || !mission.IsPlaying || !playerHealth || playerHealth.IsDead || GameTime.Paused) return;
+        float wound = Mathf.InverseLerp(0.45f, 0.1f, playerHealth.Normalized);
+        float tension = PressureDirector.Instance ? PressureDirector.Instance.Tension * 0.8f : 0f;
+        float stress = Mathf.Max(wound, tension);
+        if (stress < 0.12f) { heartTimer = 0f; return; }
+        heartTimer -= dt;
+        if (heartTimer > 0f) return;
+        heartTimer = Mathf.Lerp(1.05f, 0.5f, stress);
+        Sfx.PlayUI(Sfx.Heartbeat, Mathf.Lerp(0.2f, 0.75f, stress));
+    }
 
     void OnBodyFound(Vector3 position)
     {
@@ -538,6 +593,16 @@ public class GameHUD : MonoBehaviour
 
         if (!scoped)
         {
+            if (gun.JustSwitched)
+            {
+                hipReadout.text = SlotText();
+                return;
+            }
+            if (gun.SidearmDrawn)
+            {
+                hipReadout.text = StanceText(true) + $"<color=#FFFFFF>{gun.ActiveName.ToUpperInvariant()}</color>";
+                return;
+            }
             hipReadout.text = StanceText(true) +
                               (string.IsNullOrEmpty(gun.WeaponName) ? "" : $"<color=#FFFFFF>{gun.WeaponName.ToUpperInvariant()}</color>   ·   ") +
                               $"SIFIR {Mathf.RoundToInt(gun.ZeroDistance)} m   ·   RÜZGÂR {windText}" +
@@ -588,6 +653,20 @@ public class GameHUD : MonoBehaviour
     }
 
     /// <summary>Duruş göstergesi: yüzüstü / iki ayak / eğilmiş (ayaktayken boş).</summary>
+    /// <summary>Silah değişince: yuvalar, eldeki sarı.</summary>
+    string SlotText()
+    {
+        string text = "";
+        for (int i = 1; i <= 3; i++)
+        {
+            string n = gun.SlotName(i);
+            if (n == null) continue;
+            if (text != "") text += "   ";
+            text += i == gun.ActiveSlot ? $"<color=#FFC74D>{i} {n.ToUpperInvariant()}</color>" : $"{i} {n}";
+        }
+        return text;
+    }
+
     string StanceText(bool hip)
     {
         if (!player) return "";

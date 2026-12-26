@@ -28,13 +28,18 @@ public class Bullet : MonoBehaviour
     [Tooltip("Çarpışma yarıçapı (metre).")]
     public float radius = 0.015f;
     public float lifeTime = 5f;
-    public float headshotMultiplier = 2f;
+    [Tooltip("Kafa isabeti çarpanı (silah verir). Kol/bacak 0,6x: bkz. BodyPartTag.")]
+    public float headshotMultiplier = 1f;
     [Tooltip("Vurulan rigidbody'lere uygulanan itme.")]
     public float impactForce = 15f;
     [Tooltip("Delme gücü (metre): ince siperlerden/düşmanlardan geçebilir. 0 = delmez. Silah ateşlerken verir.")]
     public float penetration = 0f;
     [Tooltip("Arbalet oku: ok görünümünde uçar, çarptığı yere saplanır.")]
     public bool isBolt;
+    [Tooltip("Kalibre: Resources/Models/Ammo altındaki modelin ön adı. Silah ateşlerken verir.")]
+    public string ammo = "rifle_308";
+    [Tooltip("Uçan çekirdeğin gerçek boyutuna göre büyütme (mermi kamerasında net görünsün).")]
+    public float visualScale = 3.5f;
 
     [Header("İz (Tracer)")]
     public bool addTracer = true;
@@ -70,6 +75,8 @@ public class Bullet : MonoBehaviour
     static int lastSyncFrame = -1;
     readonly RaycastHit[] hits = new RaycastHit[16];
     TrailRenderer tracer;
+    Vector3 sweepFrom;
+    bool hasSweepFrom;
 
     const int IgnoreRaycastLayerMask = 1 << 2;
     static Material sharedTracerMaterial;
@@ -113,6 +120,54 @@ public class Bullet : MonoBehaviour
         launched = true;
         if (velocity.sqrMagnitude > 0.0001f) transform.rotation = Quaternion.LookRotation(velocity);
         if (isBolt) MakeBoltVisual();
+        else MakeBulletVisual();
+    }
+
+    /// <summary>
+    /// Prefabdaki eski modeli kalibreye uygun çekirdek modeliyle değiştirir (yalnız çekirdek uçar, kovan silahta kalır).
+    /// Model bulunamazsa prefabın kendi görünümü kalır.
+    /// </summary>
+    void MakeBulletVisual()
+    {
+        GameObject model = ModelLibrary.Load("Ammo/" + ammo + "_bullet");
+        if (!model) return;
+
+        foreach (Renderer r in GetComponentsInChildren<Renderer>())
+            if (!(r is TrailRenderer)) r.enabled = false;
+
+        Transform t = Instantiate(model, transform).transform;
+        t.localPosition = Vector3.zero;
+        t.localRotation = Quaternion.identity;
+        t.localScale = Vector3.one * (visualScale / Mathf.Max(0.0001f, transform.lossyScale.x));   // prefab ölçeğini telafi et
+
+        // Havada tek mermi var: hep en ayrıntılı hâli çizilsin, uzakta LOD tarafından gizlenmesin
+        if (t.TryGetComponent(out LODGroup lod)) lod.ForceLOD(0);
+    }
+
+    /// <summary>
+    /// Mermi namlu ucunda doğar, namlu ise gözün 1-1,5 m önündedir. Göz ile namlu arasındaki engel (duvara
+    /// yaslanınca ince siper) atlanmasın diye ilk karede bu aralık da taranır. Yörünge ve sıfırlama değişmez.
+    /// </summary>
+    public void SweepFrom(Vector3 eye)
+    {
+        sweepFrom = eye;
+        hasSweepFrom = true;
+    }
+
+    /// <summary>Göz ile namlu arasında, atıcıya ait olmayan ilk engel.</summary>
+    public static bool BarrelBlocked(Vector3 eye, Vector3 muzzle, int mask, Collider[] ignore, out RaycastHit best)
+    {
+        best = default;
+        Vector3 d = muzzle - eye;
+        float len = d.magnitude;
+        if (len < 0.01f) return false;
+        float bestDist = float.MaxValue;
+        foreach (RaycastHit h in Physics.RaycastAll(eye, d / len, len, mask & ~IgnoreRaycastLayerMask, QueryTriggerInteraction.Ignore))
+        {
+            if (ignore != null && Array.IndexOf(ignore, h.collider) >= 0) continue;
+            if (h.distance < bestDist) { bestDist = h.distance; best = h; }
+        }
+        return bestDist < float.MaxValue;
     }
 
     void Update()
@@ -122,6 +177,18 @@ public class Bullet : MonoBehaviour
         float dt = Time.deltaTime;
         if (dt <= 0f) return;
         age += dt;
+
+        if (hasSweepFrom)
+        {
+            hasSweepFrom = false;
+            Vector3 muzzle = transform.position;
+            if (BarrelBlocked(sweepFrom, muzzle, hitMask, ignored.ToArray(), out RaycastHit blocked))
+            {
+                transform.position = blocked.point;
+                HandleHit(blocked, (muzzle - sweepFrom).normalized);
+                return;   // delemezse burada biter; delerse çıkış noktasından yoluna devam eder
+            }
+        }
 
         // Animasyonla hareket eden isabet kutularını (kafa, gövde...) fizik motoruna aktar:
         // aksi hâlde yürüyen düşmanın kafa kutusu birkaç santim geride kalır ve kenar atışları boşa gider.
@@ -243,20 +310,17 @@ public class Bullet : MonoBehaviour
         };
 
         float finalDamage = damage;
-        if (hit.collider.CompareTag("Head"))
-        {
-            finalDamage *= headshotMultiplier;
-            impact.headshot = true;
-        }
-
         EnemyHealth enemy = hit.collider.GetComponentInParent<EnemyHealth>();
+        BodyPart part = BodyPartTag.Of(hit.collider);
         if (enemy != null)
         {
+            impact.headshot = part == BodyPart.Head;
+            finalDamage = BodyPartTag.Damage(damage, part, enemy, headshotMultiplier);
             impact.isEnemy = true;
             bool wasAlive = !enemy.IsDead;
-            enemy.TakeDamage(finalDamage, hit.point, dir, impact.headshot);
+            enemy.TakeHit(finalDamage, part, hit.point, dir);
             impact.killed = wasAlive && enemy.IsDead;
-            Debug.Log(impact.headshot ? "Kafadan vuruş! (Headshot)" : "Vücut vuruşu");
+            Debug.Log($"İsabet: {part}, hasar {finalDamage:0}");
         }
         else
         {
@@ -281,7 +345,9 @@ public class Bullet : MonoBehaviour
         if (impactVFX != null)
             Destroy(Instantiate(impactVFX, hit.point, Quaternion.LookRotation(hit.normal)), 5f);
         // Yüzeye göre toz / kıvılcım / kıymık / kan + çarpma sesi
-        ImpactFX.Play(hit, dir, impact.headshot);
+        // Zırhlı gövde: kan yerine kıvılcım ve metal sesi — oyuncu zırhı fark etsin
+        if (enemy != null && enemy.IsArmored && part == BodyPart.Torso) ImpactFX.Play(hit, dir, false, 140f, Surface.Metal);
+        else ImpactFX.Play(hit, dir, impact.headshot);
 
         LastImpact = impact;
         GameEvents.RaiseShotHit(impact.isEnemy);
@@ -378,6 +444,17 @@ public class Bullet : MonoBehaviour
         root.transform.localPosition = localOffset;
         Vector3 s = parent.lossyScale;
         root.transform.localScale = new Vector3(1f / Mathf.Max(0.0001f, s.x), 1f / Mathf.Max(0.0001f, s.y), 1f / Mathf.Max(0.0001f, s.z));
+
+        // Modellenmiş ok (ucu orijinde, +Z'ye bakar); yoksa aşağıdaki basit ok
+        GameObject arrow = ModelLibrary.Load("Weapons/crossbow_arrow");
+        if (arrow)
+        {
+            Transform a = Instantiate(arrow, root.transform).transform;
+            a.localPosition = Vector3.zero;
+            a.localRotation = Quaternion.identity;
+            a.localScale = Vector3.one * 1.2f;   // uzaktan da seçilsin
+            return root;
+        }
 
         Material shaft = WorldKit.Mat(new Color(0.18f, 0.18f, 0.2f), 0.4f, 0.3f);
         Material vane = WorldKit.Mat(new Color(0.85f, 0.25f, 0.15f), 0.2f);

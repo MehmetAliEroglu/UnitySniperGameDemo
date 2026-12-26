@@ -266,6 +266,8 @@ public class FixedControllerPro : MonoBehaviour
 
     /// <summary>Nefes 0-1 (HUD).</summary>
     public float BreathNormalized => breathRemaining / Mathf.Max(0.01f, breathDuration);
+    /// <summary>Ayakta göz yüksekliği (m).</summary>
+    public float EyeAboveFeet => eyeAboveFeet;
     public Vector3 Velocity => rb ? rb.linearVelocity : Vector3.zero;
     public float Yaw => yaw;
     public float Pitch => pitch;
@@ -374,6 +376,8 @@ public class FixedControllerPro : MonoBehaviour
         if (playerCamera)
         {
             playerCamera.fieldOfView = fov;
+            // Duvara yaslanınca yakın kesme düzlemi duvarı kesip binanın içini göstermesin
+            playerCamera.nearClipPlane = Mathf.Min(playerCamera.nearClipPlane, 0.04f);
             cameraEffects = playerCamera.GetComponent<CameraRecoil>();
         }
         originalCapsuleHeight = capCollider.height;
@@ -648,7 +652,7 @@ public class FixedControllerPro : MonoBehaviour
         }
         else if (isSprinting)
         {
-            target = sprintFOV;
+            target = Mathf.Max(sprintFOV, fov + 7f);   // ayarlardan geniş FOV seçilse de koşu hissedilsin
         }
         else if (Mathf.Abs(playerCamera.fieldOfView - fov) > 15f)
         {
@@ -1139,6 +1143,31 @@ public class FixedControllerPro : MonoBehaviour
             * Quaternion.Euler(weaponPoseRot)
             * Quaternion.Euler(weaponSwayRot.x, weaponSwayRot.y, strafeRoll + weaponSwayRot.y * 0.5f)
             * Quaternion.Euler(currentRecoilRotation);
+    }
+    #endregion
+
+    // =====================================================================
+    #region Gövde ölçüsü
+    /// <summary>
+    /// Çarpışma gövdesini insan ölçüsüne getirir (sahnedeki kapsül 4 m boyunda; kapıdan ve çatı altından geçemiyor).
+    /// Ayakların yeri değişmez. Awake'ten sonra, Teleport'tan önce çağrılmalı.
+    /// </summary>
+    public void SetBody(float height, float radius, float eyeHeight, float stepHeight)
+    {
+        GetCapsuleWorld(out _, out Vector3 bottom, out float oldRadius);
+        float feet = bottom.y - oldRadius - rb.position.y;          // ayak, gövde merkezine göre
+        Vector3 s = transform.lossyScale;
+        float sy = Mathf.Max(0.01f, Mathf.Abs(s.y));
+
+        capCollider.radius = radius / Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.z)));
+        originalCapsuleHeight = height / sy;
+        originalCapsuleCenter = new Vector3(0f, (feet + height * 0.5f) / sy, 0f);
+        capCollider.height = originalCapsuleHeight;
+        capCollider.center = originalCapsuleCenter;
+
+        eyeOffsetYawSpace.y = feet + eyeHeight;
+        eyeAboveFeet = eyeHeight;
+        maxStepHeight = stepHeight;
     }
     #endregion
 

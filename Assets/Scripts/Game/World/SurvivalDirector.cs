@@ -206,7 +206,8 @@ public class SurvivalDirector : MonoBehaviour
         if (s.TryGetComponent(out EnemyHealth eh)) eh.destroyDelay = 40f;   // cesetler birikmesin
         if (armored)
         {
-            if (s.TryGetComponent(out EnemyHealth h)) h.SetMaxHealth(180f);   // gövdeye tek atışta ölmez, kafaya ölür
+            // Ağır yelek yalnızca gövdeyi korur: gövdeye M40 iki atış, kafaya tek atış
+            if (s.TryGetComponent(out EnemyHealth h)) h.torsoArmor = 0.55f;
             ModelLibrary.Tint(s.gameObject, new Color(0.16f, 0.17f, 0.18f), "Main", "DarkGreen");
             ModelLibrary.Tint(s.gameObject, new Color(0.1f, 0.1f, 0.1f), "Helmet");
             s.name = "Soldier_Armored";

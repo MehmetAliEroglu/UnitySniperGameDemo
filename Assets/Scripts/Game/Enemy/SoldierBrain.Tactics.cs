@@ -81,6 +81,8 @@ public partial class SoldierBrain
     static readonly List<(Vector3 p, float score)> candidateBuffer = new List<(Vector3, float)>(96);
 
     const int ObstacleMask = ~(1 << 2);
+    /// <summary>Eğilmiş askerin miğfer hizası (modelde ölçüldü: başın tepesi 1,6 m).</summary>
+    const float CrouchHeadHeight = 1.5f;
 
     // =====================================================================
     #region Tehdit bilgisi
@@ -247,8 +249,17 @@ public partial class SoldierBrain
         }
 
         // Kuşatıcı yalnızca çatışmada ilerler; sadece tetikteyken yerini korur
-        bool advance = assault || (combat && role == Role.Flanker) || tactic == Tactic.Search;
-        if (FindCover(advance, wantNewSpot, out Vector3 cover, out Vector3 peek, out bool side))
+        bool advance = IsPushing || (combat && role == Role.Flanker) || tactic == Tactic.Search;
+        bool found = FindCover(advance, wantNewSpot, out Vector3 cover, out Vector3 peek, out bool side);
+        // İlerlerken önünde yaklaştıran siper yoksa köydeki siperler arasında dolanmasın: açıkta kısa atılım yapar
+        if (IsPushing && (!found || FlatDistance(cover, threatPos) > FlatDistance(transform.position, threatPos) - 4f)
+            && TryAssaultBound())
+        {
+            hasTacCover = false;
+            wantNewSpot = false;
+            return;
+        }
+        if (found)
         {
             ReleaseTacticalCover();
             claims[this] = cover;
@@ -264,9 +275,6 @@ public partial class SoldierBrain
         // Yakında siper yok: açıkta, eğilerek savaşır; ara ara yana kayar (sabit hedef olmamak için)
         hasTacCover = false;
         wantNewSpot = false;
-
-        // Hücumda siper yoksa: hedefe doğru zikzakla ileri atıl
-        if (assault && TryAssaultBound()) return;
         if (Random.value < 0.5f)
         {
             Vector3 toThreat = threatPos - transform.position; toThreat.y = 0f;
@@ -290,18 +298,51 @@ public partial class SoldierBrain
         Vector3 pos = transform.position;
         Vector3 dir = assaultTarget - pos; dir.y = 0f;
         if (dir.sqrMagnitude < 1f) return false;
+        // Baskı yapan asker oyuncunun dibine girmez, bu mesafeden çatışır (hayatta kalmada mevziye giren hariç)
+        float room = assault ? float.MaxValue : dir.magnitude - PushStandoff;
+        if (room < 3f) return false;
         dir.Normalize();
         Vector3 right = Vector3.Cross(Vector3.up, dir);
         for (int attempt = 0; attempt < 4; attempt++)
         {
             float side = attempt < 2 ? Random.Range(-3f, 3f) : (attempt == 2 ? 6f : -6f);
-            Vector3 p = pos + dir * Random.Range(8f, 14f) + right * side;
+            Vector3 p = pos + dir * Mathf.Min(room, Random.Range(8f, 14f)) + right * side;
             if (!SnapToGround(ref p, pos.y)) continue;
             if (IsInsideGeometry(p) || !IsPathClear(pos, p)) continue;
             tacCover = p;
             peekPos = p;
             sidePeek = false;
             StartRelocate(p, true);
+            return true;
+        }
+        return TryGateBound(pos);
+    }
+
+    /// <summary>Önü çit ya da duvarla kapalıysa en uygun kapıya yönelir.</summary>
+    bool TryGateBound(Vector3 pos)
+    {
+        float best = float.MaxValue;
+        Vector3 gate = default;
+        foreach (Vector3 g in gates)
+        {
+            float toGate = FlatDistance(pos, g);
+            if (toGate < 2.5f) continue;
+            float total = toGate + FlatDistance(g, assaultTarget);
+            if (total < best) { best = total; gate = g; }
+        }
+        if (best == float.MaxValue) return false;
+
+        Vector3 dir = gate - pos; dir.y = 0f;
+        float dist = dir.magnitude;
+        dir /= dist;
+        Vector3 right = Vector3.Cross(Vector3.up, dir);
+        foreach (float side in new[] { 0f, 4f, -4f, 8f, -8f })
+        {
+            Vector3 p = dist < 14f && side == 0f ? gate : pos + dir * Mathf.Min(dist, 11f) + right * side;
+            if (!SnapToGround(ref p, pos.y) || IsInsideGeometry(p) || !IsPathClear(pos, p)) continue;
+            tacCover = peekPos = p;
+            sidePeek = false;
+            StartRelocate(p, false);
             return true;
         }
         return false;
@@ -311,6 +352,7 @@ public partial class SoldierBrain
     #region Hareket, saklanma, peek
     void StartRelocate(Vector3 target, bool zigzag)
     {
+        DropBreadcrumb();
         tactic = Tactic.Relocate;
         lastRelocateTime = Time.time;
         returningFromPeek = false;
@@ -348,7 +390,7 @@ public partial class SoldierBrain
             running = false;
             bool fromPeek = returningFromPeek;
             returningFromPeek = false;
-            StartHide(fromPeek ? Random.Range(1.2f, 3f) : Random.Range(0.4f, 1f));
+            StartHide(IsPushing ? Random.Range(0.25f, 0.8f) : fromPeek ? Random.Range(1.2f, 3f) : Random.Range(0.4f, 1f));
             return;
         }
         if (relocateTimeout <= 0f)
@@ -379,9 +421,16 @@ public partial class SoldierBrain
 
         if (suppression > 0.6f) { tacticTimer = 0.7f; return; }   // başını kaldıramıyor
 
+        if (IsApproaching)
+        {
+            // Uzakta durup ateş etmek yerine hemen bir sonraki noktaya
+            tactic = Tactic.None;
+            wantNewSpot = true;
+            return;
+        }
+
         // Uzun süredir bilgi yoksa: bulunduğu yerden çıkıp tahmini yere doğru ilerler (arama)
-        bool stale = Time.time - lastSeenTime > 25f && Time.time - threatTime > 12f;
-        if (combat && stale && !stationary && role != Role.Support && searchHops < 4)
+        if (combat && ContactLost && !stationary && role != Role.Support && searchHops < 4)
         {
             searchHops++;
             tactic = Tactic.Search;
@@ -398,7 +447,7 @@ public partial class SoldierBrain
     {
         tactic = Tactic.Peek;
         crouched = false;
-        aimTimer = Random.Range(0.55f, 1.05f) * (1f + suppression) + reactionTimer;   // ilk görüşte tepki süresi
+        aimTimer = Random.Range(0.55f, 1.05f) * (1f + suppression) * (ArmWounded ? 1.6f : 1f) + reactionTimer;   // ilk görüşte tepki süresi
         reactionTimer = 0f;
         burstLeft = role == Role.Support ? Random.Range(2, 5) : Random.Range(1, 4);
         burstTimer = 0f;
@@ -480,7 +529,7 @@ public partial class SoldierBrain
             relocateTimeout = 3f;
             return;
         }
-        StartHide(ducked ? Random.Range(1.5f, 3f) : Random.Range(1.2f, 3.2f));
+        StartHide(ducked ? Random.Range(1.5f, 3f) : IsPushing ? Random.Range(0.5f, 1.3f) : Random.Range(1.2f, 3.2f));
     }
     #endregion
 
@@ -581,12 +630,22 @@ public partial class SoldierBrain
         if (IsInsideGeometry(p)) return;
 
         float score = blockDist < 3.5f ? 3f : 1.2f;                     // siperin dibi > uzaktaki örtü
+        // Tam siper: eğilmiş hâlde başı da örtülü ve iki omuzdan da görünmüyor
+        Vector3 toThreat = threatPos - p; toThreat.y = 0f;
+        Vector3 shoulder = Vector3.Cross(Vector3.up, toThreat.normalized) * 0.28f;
+        bool headHidden = Blocked(p + Vector3.up * CrouchHeadHeight, threatEye, out _);
+        bool sidesHidden = Blocked(p + shoulder + Vector3.up * 0.8f, threatEye, out _) && Blocked(p - shoulder + Vector3.up * 0.8f, threatEye, out _);
+        score += headHidden ? 1.8f : -1.5f;
+        score += sidesHidden ? 1f : -0.8f;
         bool standClear = !Blocked(p + Vector3.up * 1.65f, threatEye, out _);
         if (standClear) score += 2f;
         else if (SidePeekPoint(p, out _)) score += 1.6f;
         else score -= 0.8f;                                             // sadece saklanma yeri
 
-        score -= FlatDistance(origin, p) * 0.07f;
+        float travel = FlatDistance(origin, p);
+        score -= travel * 0.07f;
+        // Açıkta koşmayı sevmez: yolun ortası oyuncuya görünüyorsa ve yol uzunsa ceza
+        if (travel > 7f && !Blocked(Vector3.Lerp(origin, p, 0.5f) + Vector3.up * 1.2f, threatEye, out _)) score -= advance ? 0.3f : 0.9f;
         if (advance) score += (curThreatDist - threatDist) * 0.09f;     // kuşatıcı: yaklaşan siperler
         else score -= Mathf.Max(0f, curThreatDist - threatDist - 5f) * 0.03f;
         candidateBuffer.Add((p, score));

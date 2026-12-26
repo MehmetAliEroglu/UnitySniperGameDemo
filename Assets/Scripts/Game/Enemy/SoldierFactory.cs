@@ -65,9 +65,7 @@ public static class SoldierFactory
         Transform rifle = new GameObject("Rifle").transform;
         rifle.SetParent(visual, false);
         rifle.localPosition = new Vector3(0.06f, 1.2f, 0.42f);
-        Part(PrimitiveType.Cube, rifle, Vector3.zero, new Vector3(0.06f, 0.09f, 0.85f), gun);
-        Part(PrimitiveType.Cube, rifle, new Vector3(0f, -0.1f, 0.05f), new Vector3(0.05f, 0.14f, 0.08f), gun);
-        Part(PrimitiveType.Cube, rifle, new Vector3(0f, -0.04f, -0.36f), new Vector3(0.07f, 0.13f, 0.22f), new Color(0.3f, 0.22f, 0.14f));
+        BuildRifle(rifle, spawn, gun);
         Transform muzzle = new GameObject("Muzzle").transform;
         muzzle.SetParent(rifle, false);
         muzzle.localPosition = new Vector3(0f, 0.02f, 0.46f);
@@ -115,6 +113,27 @@ public static class SoldierFactory
     }
 
     // =====================================================================
+    static readonly string[] EnemyRifles = { "AssaultRifle_2", "AssaultRifle_5", "AssaultRifle2_2", "SubmachineGun_5" };
+    static readonly float[] EnemyRifleLengths = { 0.92f, 0.92f, 0.88f, 0.74f };
+
+    /// <summary>Askerin tüfeği: nişancılarda dürbünlü, diğerlerinde AK / M4 / hafif makineli karışık.</summary>
+    static void BuildRifle(Transform rifle, SoldierSpawn spawn, Color gun)
+    {
+        int pick = Mathf.Abs(Mathf.RoundToInt(spawn.position.x * 7f + spawn.position.z * 13f)) % EnemyRifles.Length;
+        string name = spawn.sniper ? "SniperRifle_1" : EnemyRifles[pick];
+        Transform model = GunModels.Create(name, spawn.sniper ? 1.15f : EnemyRifleLengths[pick], rifle.gameObject.layer);
+        if (model)
+        {
+            model.SetParent(rifle, false);
+            model.localPosition = new Vector3(0f, 0.02f, spawn.sniper ? 0.62f : 0.46f);
+            return;
+        }
+        // Model yoksa basit tüfek
+        Part(PrimitiveType.Cube, rifle, Vector3.zero, new Vector3(0.06f, 0.09f, 0.85f), gun);
+        Part(PrimitiveType.Cube, rifle, new Vector3(0f, -0.1f, 0.05f), new Vector3(0.05f, 0.14f, 0.08f), gun);
+        Part(PrimitiveType.Cube, rifle, new Vector3(0f, -0.04f, -0.36f), new Vector3(0.07f, 0.13f, 0.22f), new Color(0.3f, 0.22f, 0.14f));
+    }
+
     static SoldierBrain CreateFromModel(string path, SoldierSpawn spawn, SoldierStyle style, Transform parent, float sightRange, bool preview)
     {
         GameObject prefab = ModelLibrary.Load(path);
@@ -184,9 +203,7 @@ public static class SoldierFactory
         Color gun = new Color(0.1f, 0.1f, 0.11f);
         Transform rifle = new GameObject("Rifle").transform;
         rifle.SetParent(root.transform, false);
-        Part(PrimitiveType.Cube, rifle, Vector3.zero, new Vector3(0.06f, 0.09f, 0.85f), gun);
-        Part(PrimitiveType.Cube, rifle, new Vector3(0f, -0.1f, 0.05f), new Vector3(0.05f, 0.14f, 0.08f), gun);
-        Part(PrimitiveType.Cube, rifle, new Vector3(0f, -0.04f, -0.36f), new Vector3(0.07f, 0.13f, 0.22f), new Color(0.3f, 0.22f, 0.14f));
+        BuildRifle(rifle, spawn, gun);
         Transform muzzle = new GameObject("Muzzle").transform;
         muzzle.SetParent(rifle, false);
         muzzle.localPosition = new Vector3(0f, 0.02f, 0.46f);

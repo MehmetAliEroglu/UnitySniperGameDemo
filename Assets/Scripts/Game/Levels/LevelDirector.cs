@@ -40,9 +40,24 @@ public static class LevelDirector
         }
     }
 
+    /// <summary>Sahnedeki Tree Creator ağaçlarının gölgelendiricisi URP'de çalışmaz, pembe görünür: düz renge boyanır.</summary>
+    static void RepaintOldTrees()
+    {
+        foreach (MeshRenderer r in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+        {
+            Material[] mats = r.sharedMaterials;
+            if (!System.Array.Exists(mats, m => m && m.shader.name.Contains("Tree Creator"))) continue;
+            for (int i = 0; i < mats.Length; i++)
+                if (mats[i])
+                    mats[i] = WorldKit.Mat(mats[i].name.Contains("Leaf") ? new Color(0.24f, 0.33f, 0.13f) : new Color(0.27f, 0.2f, 0.14f), 0.05f);
+            r.sharedMaterials = mats;
+        }
+    }
+
     static void Apply(LevelInfo info, Scene scene)
     {
         GameEvents.ResetLevelState();
+        RepaintOldTrees();
         GameTime.SetPaused(false);
 
         FixedControllerPro player = Object.FindAnyObjectByType<FixedControllerPro>();
@@ -58,6 +73,7 @@ public static class LevelDirector
         SoldierBrain.PlayerDetectionMultiplier = Career.DetectionMultiplier;
         SoldierBrain.AlarmDelayMultiplier = Career.AlarmDelayMultiplier;
         SoldierBrain.ProneDetectionMultiplier = Career.ProneDetectionMultiplier;
+        SoldierBrain.OpenWorld = info.openWorld;
         if (!info.sandbox) CareerTracker.Create();   // poligonda XP/meydan okuma çiftliği olmasın
 
         if (player)
@@ -83,7 +99,9 @@ public static class LevelDirector
 
         if (info.theme == WorldTheme.Training)
         {
-            // Elle yapılmış eğitim sahnesi: dünya aynen kalır, sadece görevler katalogla eşitlenir.
+            // Elle yapılmış eğitim sahnesi: dünya aynen kalır; eski düşmanların yerine yeni askerler gelir.
+            ReplaceTrainingEnemies(info, scene);
+            PressureDirector.Create(info.pressure, info.enemyGrenades);
             ConfigureObjectives(mission, info, null, null);
             return;
         }
@@ -95,12 +113,29 @@ public static class LevelDirector
         WorldLayout layout = WorldBuilder.Build(info.theme, info.seed, root.transform, false);
         WorldBuilder.ApplyAtmosphere(info.theme);
 
+        if (gun && layout.style.uniform.a > 0f) gun.SleeveColor = layout.style.uniform;   // eller o bölgenin üniformasıyla
+        if (player && info.openWorld) player.SetBody(1.8f, 0.3f, 1.65f, 0.45f);   // kapı, kule ve yuvalara sığsın
         if (player) player.Teleport(layout.playerSpawn, layout.playerYaw);
+        if (info.openWorld)
+        {
+            GameEvents.AlarmRadius = 140f;      // alarmı yalnızca o bölge duyar
+            FrontierDirector.Create(FrontierBuilder.Current, root.transform);
+            FrontierAirRaid.Create(FrontierBuilder.Current, root.transform);
+            if (player && player.playerCamera)
+            {
+                FrontierLook.Create(root.transform, player.playerCamera);
+                FrontierGrass.Create(FrontierBuilder.Current, root.transform, player.playerCamera);
+            }
+        }
 
         SoldierBrain.SetCoverPoints(layout.coverPoints);
+        SoldierBrain.SetGates(layout.gates);
+        if (!info.sandbox) PressureDirector.Create(info.pressure, info.enemyGrenades);
         var vips = new List<EnemyHealth>();
         foreach (SoldierSpawn spawn in layout.soldiers)
         {
+            spawn.accuracy = info.enemyAccuracy;
+            spawn.warningShots = info.enemyWarningShots;
             SoldierBrain soldier = SoldierFactory.Create(spawn, layout.style, root.transform, layout.sightRange, false);
             if (spawn.isVip) vips.Add(soldier.GetComponent<EnemyHealth>());
         }
@@ -127,6 +162,100 @@ public static class LevelDirector
 
         if (layout.weather != WeatherFX.Kind.None && player && player.playerCamera)
             WeatherFX.Create(layout.weather, player.playerCamera.transform);
+    }
+
+    /// <summary>
+    /// İlk level: sahneye elle konmuş eski düşmanları kapatıp aynı konum ve devriye noktalarında yeni yapay
+    /// zekâlı askerler oluşturur. Eski düşmanlar yalnızca 15 m'yi görüyor ve hasar veremiyordu.
+    /// </summary>
+    static void ReplaceTrainingEnemies(LevelInfo info, Scene scene)
+    {
+        var spawns = new List<SoldierSpawn>();
+        var old = new List<GameObject>();
+        foreach (EnemyHealth health in Object.FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None))
+        {
+            if (health.GetComponentInParent<SoldierBrain>()) continue;
+            var points = new List<Vector3>();
+            var walker = health.GetComponentInParent<navmeshagent>();
+            if (!walker) walker = health.GetComponentInChildren<navmeshagent>();
+            var ai = health.GetComponentInParent<EnemyAI>();
+            Transform[] source = walker ? walker.patrolPoints : ai ? ai.patrolPoints : null;
+            if (source != null) foreach (Transform t in source) if (t) points.Add(OnGround(t.position));
+
+            Vector3 position = OnGround(health.transform.position);
+            points.RemoveAll(p => (p - position).sqrMagnitude < 0.5f);
+            points.Insert(0, position);
+            spawns.Add(new SoldierSpawn
+            {
+                position = position,
+                yaw = health.transform.eulerAngles.y,
+                route = points.ToArray(),
+                stationary = points.Count < 2,
+                accuracy = info.enemyAccuracy,
+                warningShots = info.enemyWarningShots
+            });
+            old.Add(walker ? walker.gameObject : ai ? ai.gameObject : health.gameObject);
+        }
+        foreach (GameObject go in old) go.SetActive(false);
+
+        var root = new GameObject("TrainingSoldiers");
+        if (root.scene != scene) SceneManager.MoveGameObjectToScene(root, scene);
+        AddTrainingCover(root.transform, spawns);
+        SoldierBrain.SetCoverPoints(new Vector3[0]);
+        SoldierBrain.SetGates(null);
+        foreach (SoldierSpawn spawn in spawns)
+            SoldierFactory.Create(spawn, WorldBuilder.TrainingStyle(), root.transform, 62f, false);
+    }
+
+    /// <summary>Açık eğitim alanına birkaç alçak kum torbası: askerlerin saklanacak yeri olsun. Boş olmayan yere koymaz.</summary>
+    static void AddTrainingCover(Transform parent, List<SoldierSpawn> spawns)
+    {
+        FixedControllerPro player = Object.FindAnyObjectByType<FixedControllerPro>();
+        if (!player || spawns.Count == 0) return;
+        var kit = new WorldKit(parent, 7);
+        Color canvas = new Color(0.62f, 0.55f, 0.4f);
+        Vector3 from = player.transform.position;
+        foreach (SoldierSpawn s in spawns)
+            foreach (float t in new[] { 0.45f, 0.72f, 0.93f })
+            {
+                // Oyuncu ile askerin arasında ama atış hattının yanında: yatan oyuncunun görüşünü kapatmasın
+                Vector3 line = s.position - from; line.y = 0f;
+                Vector3 side = Vector3.Cross(Vector3.up, line.normalized) * (s.position.x < 0f ? -5f : 5f);
+                Vector3 c = Vector3.Lerp(from, s.position, t) + side;
+                if ((c - from).magnitude < 20f) continue;
+                if (spawns.Exists(o => SideDistance(from, o.position, c) < 2.8f))
+                {
+                    c -= side * 2f;
+                    if (spawns.Exists(o => SideDistance(from, o.position, c) < 2.8f)) continue;
+                }
+                c = OnGround(new Vector3(c.x, s.position.y, c.z));
+                if (Physics.CheckBox(c + Vector3.up * 1.3f, new Vector3(2.2f, 0.9f, 1.4f), Quaternion.identity, ~(1 << 2), QueryTriggerInteraction.Ignore)) continue;
+                Vector3 across = Vector3.Cross(Vector3.up, (from - c).normalized); across.y = 0f;
+                kit.Sandbags(c - across * 1.5f, c + across * 1.5f, 1.5f, canvas);
+                Physics.SyncTransforms();
+            }
+    }
+
+    /// <summary>c noktasının a→b görüş hattına yatay uzaklığı.</summary>
+    static float SideDistance(Vector3 a, Vector3 b, Vector3 c)
+    {
+        a.y = b.y = c.y = 0f;
+        Vector3 d = b - a;
+        float t = Mathf.Clamp01(Vector3.Dot(c - a, d) / Mathf.Max(0.01f, d.sqrMagnitude));
+        return Vector3.Distance(a + d * t, c);
+    }
+
+    static Vector3 OnGround(Vector3 p)
+    {
+        float best = float.MaxValue;
+        Vector3 result = p;
+        foreach (RaycastHit h in Physics.RaycastAll(p + Vector3.up * 3f, Vector3.down, 12f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+        {
+            if (h.collider.GetComponentInParent<EnemyHealth>() || h.distance >= best) continue;
+            best = h.distance;
+            result.y = h.point.y;
+        }
+        return result;
     }
 
     /// <summary>

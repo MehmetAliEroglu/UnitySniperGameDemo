@@ -22,6 +22,7 @@ public static class WorldBuilder
             case WorldTheme.Canyon: Canyon(kit, layout, preview); break;
             case WorldTheme.Survival: SurvivalArena(kit, layout, preview); break;
             case WorldTheme.Range: ShootingRange(kit, layout, preview); break;
+            case WorldTheme.Frontier: FrontierBuilder.Build(seed, kit, layout); break;
             default: Training(kit, layout); break;
         }
 
@@ -101,11 +102,21 @@ public static class WorldBuilder
         k.Stairs(new Vector3(-size.x * 0.25f, 0f, back - run), 0f, height, 3f, rock * 0.85f);
 
         float front = zCenter + size.z * 0.5f;
-        k.Sandbags(new Vector3(-5f, height, front - 0.7f), new Vector3(5f, height, front - 0.7f), 1.2f, bags);
+        k.FiringPort(new Vector3(-5f, height, front - 0.7f), new Vector3(5f, height, front - 0.7f), 1.2f, Vector3.forward, bags);
         k.Crate(new Vector3(size.x * 0.3f, height, zCenter), 1f, new Color(0.35f, 0.38f, 0.25f), 15f);
 
-        L.playerSpawn = new Vector3(0f, height, front - 4f);
+        L.playerSpawn = new Vector3(0f, height, front - 1.7f);   // mazgalın hemen arkası: yatınca da görür
         L.playerYaw = 0f;
+    }
+
+    /// <summary>İlk leveldeki askerlerin üniforması.</summary>
+    public static SoldierStyle TrainingStyle()
+    {
+        SoldierStyle s = DesertStyle();
+        s.uniform = new Color(0.32f, 0.38f, 0.26f);
+        s.vest = new Color(0.22f, 0.26f, 0.18f);
+        s.helmet = new Color(0.3f, 0.35f, 0.24f);
+        return s;
     }
 
     static SoldierSpawn Patrol(WorldLayout L, params Vector3[] route)
@@ -156,10 +167,7 @@ public static class WorldBuilder
         k.Tent(V(25f, 0f, 38f), -15f, cloth);
         k.CrateStack(V(12f, 0f, 50f), wood);
 
-        L.style = DesertStyle();
-        L.style.uniform = new Color(0.32f, 0.38f, 0.26f);
-        L.style.vest = new Color(0.22f, 0.26f, 0.18f);
-        L.style.helmet = new Color(0.3f, 0.35f, 0.24f);
+        L.style = TrainingStyle();
         Patrol(L, V(-15f, 0f, 55f), V(15f, 0f, 55f));
         Patrol(L, V(18f, 0f, 75f), V(-18f, 0f, 80f));
         Guard(L, V(-18f, 6.1f, 30f), 180f);
@@ -287,11 +295,16 @@ public static class WorldBuilder
 
         // Oyuncunun tepesi (yumuşak eğimli, yürünebilir)
         k.Sphere(V(0f, -6f, -2f), V(72f, 24f, 62f), snowShade, true, true);
-        k.Sandbags(V(-4f, 5.55f, 4f), V(4f, 5.55f, 4f), 1.1f, new Color(0.75f, 0.76f, 0.72f));
+        k.FiringPort(V(-4f, 5.6f, 4f), V(4f, 5.6f, 4f), 1.1f, Vector3.forward, new Color(0.75f, 0.76f, 0.72f));
         k.Rock(V(6f, 5.2f, 1f), 2.5f, rock);
         k.Rock(V(-7f, 5f, -2f), 3f, rock);
-        L.playerSpawn = V(0f, 6.1f, 0f);
+        L.playerSpawn = V(0f, 5.95f, 2.9f);
         L.playerYaw = 0f;
+
+        // Tepe ile köy arasındaki açık arazide alçak kayalar: ilerleyen düşmanın ara siperleri
+        foreach (Vector3 p in new[] { V(-14f, 0f, 98f), V(9f, 0f, 94f), V(-4f, 0f, 82f), V(18f, 0f, 78f), V(-20f, 0f, 74f),
+                                      V(6f, 0f, 66f), V(-11f, 0f, 59f), V(16f, 0f, 55f), V(-1f, 0f, 47f) })
+            k.Rock(p, 2.6f, rock);
 
         // Köy
         k.House(V(-18f, 0f, 128f), V(7f, 3.2f, 6f), 10f, wood, snow, true);
@@ -402,9 +415,9 @@ public static class WorldBuilder
         foreach (var e in new[] { (V(0f, 12.4f, -22.8f), V(32f, 0.8f, 0.4f)), (V(-15.8f, 12.4f, -12f), V(0.4f, 0.8f, 22f)), (V(15.8f, 12.4f, -12f), V(0.4f, 0.8f, 22f)) })
             k.Box(e.Item1, e.Item2, warehouse * 0.8f);
         k.Stairs(V(10f, 0f, -38f), 0f, 12f, 3f, new Color(0.4f, 0.4f, 0.42f));
-        k.Sandbags(V(-7f, 12f, -1.6f), V(7f, 12f, -1.6f), 1.1f, new Color(0.45f, 0.43f, 0.35f));
+        k.FiringPort(V(-7f, 12f, -1.7f), V(7f, 12f, -1.7f), 1.1f, Vector3.forward, new Color(0.45f, 0.43f, 0.35f));
         k.Box(V(-10f, 13f, -10f), V(3f, 2f, 3f), new Color(0.6f, 0.6f, 0.62f));   // klima ünitesi
-        L.playerSpawn = V(0f, 12f, -5f);
+        L.playerSpawn = V(0f, 12f, -2.7f);
         L.playerYaw = 0f;
 
         // Konteyner sahası
@@ -518,6 +531,10 @@ public static class WorldBuilder
         k.Fence(V(-45f, 0f, 90f), V(-6f, 0f, 90f), fh, fence);
         k.Fence(V(6f, 0f, 90f), V(45f, 0f, 90f), fh, fence);
         k.Fence(V(-45f, 0f, 160f), V(45f, 0f, 160f), fh, fence);
+        L.gates.Add(V(0f, 0f, 88.5f));
+        // Kapı ile oyuncu arasında alçak kayalar: dışarı çıkan düşmanın ara siperleri
+        foreach (Vector3 p in new[] { V(-9f, 0f, 78f), V(8f, 0f, 73f), V(-3f, 0f, 63f), V(13f, 0f, 57f), V(-14f, 0f, 54f), V(3f, 0f, 45f), V(-9f, 0f, 37f) })
+            k.Rock(p, 2.6f, rock);
         k.Fence(V(-45f, 0f, 90f), V(-45f, 0f, 160f), fh, fence);
         k.Fence(V(45f, 0f, 90f), V(45f, 0f, 160f), fh, fence);
 
@@ -535,14 +552,7 @@ public static class WorldBuilder
         k.Box(V(16.2f, 0.12f, 124f), V(0.6f, 0.02f, 5f), new Color(0.9f, 0.9f, 0.8f), 0f, false);
         k.Box(V(19.8f, 0.12f, 124f), V(0.6f, 0.02f, 5f), new Color(0.9f, 0.9f, 0.8f), 0f, false);
         k.Box(V(18f, 0.12f, 124f), V(3f, 0.02f, 0.6f), new Color(0.9f, 0.9f, 0.8f), 0f, false);
-        k.Sphere(V(18f, 1.9f, 124f), V(3f, 2.6f, 6f), olive, true);
-        k.Box(V(18f, 2.3f, 129.5f), V(0.6f, 0.6f, 6f), olive);
-        var rotor = new GameObject("Rotor").transform;
-        rotor.SetParent(k.dynamicRoot, false);
-        rotor.position = V(18f, 3.4f, 124f);
-        k.Box(rotor.position, V(11f, 0.06f, 0.35f), metal, 0f, false, rotor, false);
-        k.Box(rotor.position, V(0.35f, 0.06f, 11f), metal, 0f, false, rotor, false);
-        rotor.gameObject.AddComponent<Spinner>().degreesPerSecond = 12f;
+        k.Helicopter(V(18f, 0.1f, 124f), olive, metal);
 
         // Radar
         k.Cylinder(V(-12f, 0f, 112f), 1f, 4f, concrete);
@@ -765,17 +775,17 @@ public static class WorldBuilder
             k.Rock(V(Mathf.Sin(a) * 17f, 0f, Mathf.Cos(a) * 17f), k.Range(3f, 6f), rock * 0.92f);
         }
         k.Stairs(V(-7.5f, 0f, -15f - Mathf.Ceil(h / 0.4f) * 0.5f), 0f, h, 3f, rock * 0.85f);
-        k.Sandbags(V(-9f, h, 14f), V(9f, h, 14f), 1.15f, bags);
-        k.Sandbags(V(-3f, h, -14f), V(9f, h, -14f), 1.15f, bags);   // sol arka köşe açık: merdiven
-        k.Sandbags(V(14f, h, -9f), V(14f, h, 9f), 1.15f, bags);
-        k.Sandbags(V(-14f, h, -9f), V(-14f, h, 9f), 1.15f, bags);
+        k.FiringPort(V(-9f, h, 14.3f), V(9f, h, 14.3f), 1.15f, Vector3.forward, bags);
+        k.FiringPort(V(-3f, h, -14.3f), V(9f, h, -14.3f), 1.15f, Vector3.back, bags);   // sol arka köşe açık: merdiven
+        k.FiringPort(V(14.3f, h, -9f), V(14.3f, h, 9f), 1.15f, Vector3.right, bags);
+        k.FiringPort(V(-14.3f, h, -9f), V(-14.3f, h, 9f), 1.15f, Vector3.left, bags);
         k.CrateStack(V(4f, h, 2f), wood, 10f);
         k.Crate(V(-4f, h, -4f), 1f, new Color(0.35f, 0.38f, 0.25f), 30f);
         k.Tent(V(-3f, h, 5f), 0f, new Color(0.45f, 0.48f, 0.35f));
         // bayrak direği
         k.BoxOnGround(V(0f, h, -6f), V(0.12f, 6f, 0.12f), metal, 0f, false);
         k.Box(V(0.6f, h + 5.4f, -6f), V(1.2f, 0.7f, 0.04f), new Color(0.75f, 0.15f, 0.12f), 0f, false);
-        L.playerSpawn = V(0f, h, 10f);
+        L.playerSpawn = V(0f, h, 13.2f);
         L.playerYaw = 0f;
 
         var plan = new SurvivalPlan { center = Vector3.zero, breachRadius = 24f };
@@ -901,11 +911,12 @@ public static class WorldBuilder
         for (int i = -2; i <= 2; i++)
         {
             k.BoxOnGround(V(i * 5f, ph, 3.2f), V(1.6f, 0.9f, 0.9f), wood);           // atış masası
-            k.Box(V(i * 5f, ph + 0.02f, 1.2f), V(1.2f, 0.04f, 2.2f), new Color(0.2f, 0.25f, 0.2f), 0f, false);   // yatma minderi
         }
+        foreach (float x in new[] { -7.2f, -2.5f, 2.5f, 7.2f })   // yatma minderleri masaların ARASINDA: önleri açık
+            k.Box(V(x, ph + 0.02f, 3.1f), V(1.2f, 0.04f, 2.2f), new Color(0.2f, 0.25f, 0.2f), 0f, false);
         k.Sandbags(V(-13f, ph, 4.3f), V(-8f, ph, 4.3f), 0.9f, bags);
         k.Sandbags(V(8f, ph, 4.3f), V(13f, ph, 4.3f), 0.9f, bags);
-        L.playerSpawn = V(0f, ph, 1f);
+        L.playerSpawn = V(2.5f, ph, 2.6f);
         L.playerYaw = 0f;
         Vector3 shooter = V(0f, ph + 1.5f, 3f);
 
@@ -974,6 +985,14 @@ public static class WorldBuilder
     {
         switch (theme)
         {
+            case WorldTheme.Frontier:
+                return new Atmosphere
+                {
+                    sunColor = new Color(1f, 0.86f, 0.68f), sunIntensity = 1.15f, sunEuler = V(31f, 128f, 0f),
+                    fog = new Color(0.69f, 0.70f, 0.68f), fogDensity = 0.0014f,
+                    sky = new Color(0.60f, 0.64f, 0.68f), equator = new Color(0.50f, 0.50f, 0.46f), groundAmbient = new Color(0.27f, 0.25f, 0.20f),
+                    skyTint = new Color(0.52f, 0.52f, 0.50f), skyGround = new Color(0.52f, 0.50f, 0.45f), thickness = 1.15f, exposure = 1.0f
+                };
             case WorldTheme.Desert:
                 return new Atmosphere
                 {

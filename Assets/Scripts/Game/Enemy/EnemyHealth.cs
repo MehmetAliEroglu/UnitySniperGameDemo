@@ -13,6 +13,13 @@ public class EnemyHealth : MonoBehaviour, IDamageable
     [Tooltip("Ölüm anında merminin uyguladığı itme çarpanı.")]
     public float deathImpulse = 6f;
 
+    [Tooltip("Gövdeye gelen hasarın geçen oranı. 1 = zırhsız, 0,55 = ağır yelek. Kafa ve uzuvları korumaz.")]
+    [Range(0.1f, 1f)] public float torsoArmor = 1f;
+    public bool IsArmored => torsoArmor < 0.99f;
+
+    /// <summary>Ölmeden yaralandı (bölge, merminin yönü).</summary>
+    public event System.Action<BodyPart, Vector3> Wounded;
+
     private float currentHealth;
     private bool isDead;
 
@@ -40,6 +47,14 @@ public class EnemyHealth : MonoBehaviour, IDamageable
     public void TakeDamage(float amount, Vector3 hitPoint, Vector3 hitDirection)
     {
         TakeDamage(amount, hitPoint, hitDirection, false);
+    }
+
+    /// <summary>Bölgesi belli mermi isabeti (hasar, bölge çarpanı uygulanmış olarak gelir).</summary>
+    public void TakeHit(float amount, BodyPart part, Vector3 hitPoint, Vector3 hitDirection)
+    {
+        if (isDead) return;
+        TakeDamage(amount, hitPoint, hitDirection, part == BodyPart.Head);
+        if (!isDead) Wounded?.Invoke(part, hitDirection);
     }
 
     /// <summary>Vuruş noktası, yönü ve kafadan vuruş bilgisiyle hasar.</summary>

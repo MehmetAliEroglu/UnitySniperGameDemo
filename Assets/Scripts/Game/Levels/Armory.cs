@@ -32,6 +32,15 @@ public class ArmoryItem
     public float gravityScale = 1f;
     /// <summary>Delme gücü (metre). 0 = delmez.</summary>
     public float penetration = 0f;
+    /// <summary>Kafa isabeti çarpanı. Tek atışlık tüfeklerde 1; gövdeye tek atmayan DMR'de kafaya öldürsün diye yüksek.</summary>
+    public float headMultiplier = 1f;
+    /// <summary>Sürgü hızı (1 = 0,6 sn'lik çevrim).</summary>
+    public float boltRate = 1f;
+
+    /// <summary>Renk tonunun uygulanacağı malzemeler (kundak/gövde). Boşsa modelin kendi dokusu kalır.</summary>
+    public string[] paint;
+    /// <summary>Kalibre: Resources/Models/Ammo altındaki mermi modellerinin ön adı ("rifle_308" → rifle_308_bullet).</summary>
+    public string ammo = "rifle_308";
 
     // ---- Dürbün ----
     public float[] magnifications;
@@ -50,29 +59,46 @@ public static class Armory
         {
             id = "rifle_m40", name = "M40 Avcı", category = ArmoryCategory.Weapon, cost = 0,
             description = "Güvenilir sürgülü tüfek. Dengeli hasar, makul düşüş.",
-            muzzleVelocity = 520f, damage = 100f, magazine = 5, reserve = 25, reloadTime = 2.4f, fireCooldown = 0.8f,
+            muzzleVelocity = 520f, damage = 100f, magazine = 5, reserve = 25, reloadTime = 2.4f, fireCooldown = 1f,
             recoil = 1f, noise = 1f, windEffect = 1f
         },
         new ArmoryItem
         {
             id = "rifle_dmr", name = "Yaban Kedisi DMR", category = ArmoryCategory.Weapon, cost = 2500, style = WeaponStyle.SemiAuto,
             description = "Yarı otomatik: hızlı takip atışları, 10'luk şarjör. Gövdeye tek atışta öldürmez, kafaya öldürür.",
-            muzzleVelocity = 600f, damage = 70f, magazine = 10, reserve = 40, reloadTime = 2.2f, fireCooldown = 0.3f,
-            boltAction = false, recoil = 0.6f, noise = 0.9f, windEffect = 1f, tint = new Color(0.85f, 0.78f, 0.62f)
+            muzzleVelocity = 600f, damage = 70f, headMultiplier = 1.5f, magazine = 10, reserve = 40, reloadTime = 2.2f, fireCooldown = 0.3f,
+            boltAction = false, recoil = 0.6f, noise = 0.9f, windEffect = 1f, tint = new Color(0.42f, 0.37f, 0.27f)
         },
         new ArmoryItem
         {
-            id = "rifle_338", name = "Kartal .338", category = ArmoryCategory.Weapon, cost = 4500, style = WeaponStyle.HeavyPenetrator, penetration = 0.35f,
+            id = "rifle_338", ammo = "rifle_338", name = "Kartal .338", category = ArmoryCategory.Weapon, cost = 4500, style = WeaponStyle.HeavyPenetrator, penetration = 0.35f,
             description = "Hızlı mermi: uzakta çok daha az düşer, rüzgârdan az etkilenir. İnce siperleri ve bir düşmanı delip geçer.",
             muzzleVelocity = 760f, damage = 150f, magazine = 5, reserve = 25, reloadTime = 2.8f, fireCooldown = 1.1f,
-            recoil = 1.4f, noise = 1.2f, windEffect = 0.7f, tint = new Color(0.55f, 0.6f, 0.65f)
+            recoil = 1.4f, noise = 1.2f, windEffect = 0.7f, tint = new Color(0.33f, 0.38f, 0.27f)
         },
         new ArmoryItem
         {
-            id = "rifle_50", name = "Titan .50", category = ArmoryCategory.Weapon, cost = 8000, style = WeaponStyle.HeavyPenetrator, penetration = 1.2f,
+            id = "rifle_50", ammo = "rifle_50", name = "Titan .50", category = ArmoryCategory.Weapon, cost = 8000, style = WeaponStyle.HeavyPenetrator, penetration = 1.2f,
             description = "Devasa hasar, neredeyse dümdüz uçuş. Duvarları ve sıraya girmiş düşmanları delip geçer. Çok gürültülü.",
             muzzleVelocity = 850f, damage = 250f, magazine = 3, reserve = 18, reloadTime = 3.4f, fireCooldown = 1.6f,
-            recoil = 2f, noise = 1.6f, windEffect = 0.6f, tint = new Color(0.35f, 0.35f, 0.38f)
+            recoil = 2f, noise = 1.6f, windEffect = 0.6f, tint = new Color(0.36f, 0.33f, 0.27f), boltRate = 0.85f
+        },
+
+        new ArmoryItem
+        {
+            id = "rifle_scout", name = "Çoban Keşif", category = ArmoryCategory.Weapon, cost = 1800,
+            description = "Hafif ahşap tüfek: hızlı sürgü, az tepme, daha sessiz. Mermisi yavaş, uzakta çok düşer.",
+            muzzleVelocity = 430f, damage = 100f, magazine = 4, reserve = 28, reloadTime = 2f, fireCooldown = 0.75f,
+            recoil = 0.75f, noise = 0.75f, windEffect = 1.15f, tint = new Color(0.42f, 0.27f, 0.16f), boltRate = 1.35f,
+            paint = new[] { "DarkWood" }
+        },
+        new ArmoryItem
+        {
+            id = "rifle_300", ammo = "rifle_338", name = "Bozkurt .300", category = ArmoryCategory.Weapon, cost = 3600,
+            description = "Uzun menzil tüfeği: hızlı mermi, 7'lik şarjör. Zırhlı gövdeyi yine tek atışta delemez.",
+            muzzleVelocity = 660f, damage = 120f, magazine = 7, reserve = 28, reloadTime = 2.7f, fireCooldown = 1.1f,
+            recoil = 1.2f, noise = 1.1f, windEffect = 0.85f, tint = new Color(0.4f, 0.42f, 0.45f), boltRate = 0.95f,
+            paint = new[] { "LightMetal" }
         },
 
         new ArmoryItem
@@ -193,6 +219,7 @@ public static class Progression
     const string CreditsKey = "prog_credits";
     const string OwnedPrefix = "prog_owned_";
     const string WeaponKey = "prog_weapon";
+    const string SecondWeaponKey = "prog_weapon2";
     const string ScopeKey = "prog_scope";
     const string SuppressorKey = "loadout_suppressor";
 
@@ -228,7 +255,40 @@ public static class Progression
     public static string EquippedWeaponId
     {
         get { string id = PlayerPrefs.GetString(WeaponKey, "rifle_m40"); return Owns(id) ? id : "rifle_m40"; }
-        set { if (Owns(value)) { PlayerPrefs.SetString(WeaponKey, value); PlayerPrefs.Save(); } }
+        set
+        {
+            if (!Owns(value)) return;
+            string old = EquippedWeaponId, second = SecondWeaponId;
+            if (value == second) PlayerPrefs.SetString(SecondWeaponKey, old);   // iki yuva yer değiştirir
+            PlayerPrefs.SetString(WeaponKey, value);
+            PlayerPrefs.Save();
+        }
+    }
+
+    /// <summary>3. yuvadaki tüfek. Seçilmediyse sahip olunan en pahalı diğer tüfek; başka tüfek yoksa null.</summary>
+    public static string SecondWeaponId
+    {
+        get
+        {
+            string first = EquippedWeaponId, id = PlayerPrefs.GetString(SecondWeaponKey, "");
+            if (id != "" && id != first && Owns(id)) return id;
+            ArmoryItem best = null;
+            foreach (ArmoryItem i in Armory.Items)
+                if (i.category == ArmoryCategory.Weapon && i.id != first && Owns(i.id) && (best == null || i.cost > best.cost)) best = i;
+            return best?.id;
+        }
+        set
+        {
+            if (!Owns(value)) return;
+            if (value == EquippedWeaponId)
+            {
+                string second = SecondWeaponId;
+                if (second == null) return;
+                PlayerPrefs.SetString(WeaponKey, second);
+            }
+            PlayerPrefs.SetString(SecondWeaponKey, value);
+            PlayerPrefs.Save();
+        }
     }
 
     public static string EquippedScopeId
@@ -254,11 +314,14 @@ public static class Progression
         }
     }
 
-    public static Loadout Current()
+    public static Loadout Current() => Current(EquippedWeaponId);
+
+    /// <summary>Verilen tüfekle donanım (ustalık ve yetenekler dahil).</summary>
+    public static Loadout Current(string weaponId)
     {
         var l = new Loadout
         {
-            weapon = Armory.Get(EquippedWeaponId),
+            weapon = Armory.Get(weaponId),
             scope = Armory.Get(EquippedScopeId),
             suppressor = SuppressorEquipped,
             extraMagazine = Owns("eq_extmag") ? 2 : 0,
@@ -284,6 +347,7 @@ public static class Progression
         PlayerPrefs.DeleteKey(CreditsKey);
         foreach (ArmoryItem i in Armory.Items) PlayerPrefs.DeleteKey(OwnedPrefix + i.id);
         PlayerPrefs.DeleteKey(WeaponKey);
+        PlayerPrefs.DeleteKey(SecondWeaponKey);
         PlayerPrefs.DeleteKey(ScopeKey);
         PlayerPrefs.DeleteKey(SuppressorKey);
         PlayerPrefs.Save();

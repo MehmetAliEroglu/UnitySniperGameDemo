@@ -225,20 +225,28 @@ public partial class MainMenu : MonoBehaviour
     CanvasGroup BuildMainView(Transform root)
     {
         CanvasGroup view = View(root, "MainView");
-        RectTransform col = UIKit.Rect("Buttons", view.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(110f, -90f), new Vector2(420f, 0f));
-        UIKit.VerticalLayout(col.gameObject, 0, 14f);
+        RectTransform col = UIKit.Rect("Buttons", view.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(110f, -137f), new Vector2(420f, 0f));
+        UIKit.VerticalLayout(col.gameObject, 0, 10f);
 
         int next = FirstUnfinishedLevel();
         UIKit.Button(col, next > 0 ? $"DEVAM ET  ·  {LevelCatalog.Get(next).title.ToUpperInvariant()}" : "OYNA",
-            () => LevelSession.Play(FirstUnfinishedLevel()), new Vector2(420f, 64f), 21f);
-        UIKit.Button(col, "GÖREV SEÇ", () => ShowView(levelView), new Vector2(420f, 64f));
+            () => LevelSession.Play(FirstUnfinishedLevel()), new Vector2(420f, 56f), 21f);
+        UIKit.Button(col, "GÖREV SEÇ", () => ShowView(levelView), new Vector2(420f, 56f));
         int bestWave = Mathf.RoundToInt(Career.Record("best_wave"));
-        UIKit.Button(col, bestWave > 0 ? $"HAYATTA KAL  ·  REKOR {bestWave}. DALGA" : "HAYATTA KAL", () => LevelSession.PlaySurvival(), new Vector2(420f, 64f), 21f);
-        UIKit.Button(col, "ATIŞ POLİGONU", () => LevelSession.PlaySandbox(), new Vector2(420f, 64f));
-        UIKit.Button(col, "CEPHANELİK", () => OpenArmory(mainView), new Vector2(420f, 64f));
-        UIKit.Button(col, "KARİYER", () => ShowView(careerView), new Vector2(420f, 64f));
-        UIKit.Button(col, "AYARLAR", () => ShowView(settingsView), new Vector2(420f, 64f));
-        UIKit.Button(col, "ÇIKIŞ", QuitGame, new Vector2(420f, 64f));
+        UIKit.Button(col, bestWave > 0 ? $"HAYATTA KAL  ·  REKOR {bestWave}. DALGA" : "HAYATTA KAL", () => LevelSession.PlaySurvival(), new Vector2(420f, 56f), 21f);
+        // Açık arazi: sabit harita ve her seferinde yeni harita
+        RectTransform wide = UIKit.Rect("Frontier", col);
+        var wideLayout = wide.gameObject.AddComponent<HorizontalLayoutGroup>();
+        wideLayout.spacing = 10f;
+        wideLayout.childControlWidth = wideLayout.childControlHeight = false;
+        UIKit.Layout(wide, 56f);
+        UIKit.Button(wide, "CEPHENİN ÖTESİ", () => LevelSession.PlayFrontier(LevelCatalog.FrontierSeed), new Vector2(245f, 56f), 20f);
+        UIKit.Button(wide, "YENİ HARİTA", () => LevelSession.PlayFrontier(Random.Range(1, 100000)), new Vector2(165f, 56f), 17f);
+        UIKit.Button(col, "ATIŞ POLİGONU", () => LevelSession.PlaySandbox(), new Vector2(420f, 56f));
+        UIKit.Button(col, "CEPHANELİK", () => OpenArmory(mainView), new Vector2(420f, 56f));
+        UIKit.Button(col, "KARİYER", () => ShowView(careerView), new Vector2(420f, 56f));
+        UIKit.Button(col, "AYARLAR", () => ShowView(settingsView), new Vector2(420f, 56f));
+        UIKit.Button(col, "ÇIKIŞ", QuitGame, new Vector2(420f, 56f));
 
         int totalStars = LevelCatalog.Levels.Sum(l => LevelProgress.GetBestStars(l.id));
         var progress = UIKit.Text(col, $"<color=#FFC74D>◊</color> {totalStars} / {LevelCatalog.Count * 3} yıldız", 20f, UIKit.TextDim);
@@ -442,8 +450,9 @@ public partial class MainMenu : MonoBehaviour
         }
 
         // Öğe listesi
-        armoryList = UIKit.Rect("List", panel);
-        UIKit.VerticalLayout(armoryList.gameObject, 0, 8f);
+        RectTransform listArea = UIKit.Rect("ListArea", panel);
+        armoryListHeight = UIKit.Layout(listArea, ArmoryListMax);
+        armoryList = ScrollList(listArea, 8f);
 
         RectTransform footer = UIKit.Rect("Footer", panel);
         var footerLayout = footer.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -460,19 +469,66 @@ public partial class MainMenu : MonoBehaviour
             bg.color = cat == armoryCategory ? new Color(1f, 0.78f, 0.3f, 0.35f) : new Color(1f, 1f, 1f, 0.08f);
 
         for (int i = armoryList.childCount - 1; i >= 0; i--) Destroy(armoryList.GetChild(i).gameObject);
-        foreach (ArmoryItem item in Armory.InCategory(armoryCategory)) BuildArmoryCard(item);
+        int count = 0;
+        foreach (ArmoryItem item in Armory.InCategory(armoryCategory)) { BuildArmoryCard(item); count++; }
+        // Az öğe varsa panel küçülür; çoksa liste tekerlekle kayar
+        armoryListHeight.preferredHeight = armoryListHeight.minHeight = Mathf.Min(ArmoryListMax, count * 112f - 8f);
+    }
+
+    const float ArmoryListMax = 5 * 112f - 8f;
+    LayoutElement armoryListHeight;
+
+    /// <summary>Alanı dolduran, fare tekerleğiyle kayan dikey liste; içeriğin ekleneceği nesneyi döndürür.</summary>
+    static RectTransform ScrollList(RectTransform area, float spacing)
+    {
+        area.gameObject.AddComponent<RectMask2D>();
+        area.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0f);   // tekerlek boşluklarda da çalışsın
+        RectTransform list = UIKit.Rect("List", area);
+        list.anchorMin = new Vector2(0f, 1f);
+        list.anchorMax = Vector2.one;
+        list.pivot = new Vector2(0.5f, 1f);
+        list.sizeDelta = list.anchoredPosition = Vector2.zero;
+        UIKit.VerticalLayout(list.gameObject, 0, spacing);
+
+        var scroll = area.gameObject.AddComponent<ScrollRect>();
+        scroll.content = list;
+        scroll.viewport = area;
+        scroll.horizontal = false;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 40f;
+
+        // Sağda ince kaydırma çubuğu: listenin devamı olduğunu gösterir
+        RectTransform bar = UIKit.Rect("Scrollbar", area);
+        bar.anchorMin = new Vector2(1f, 0f);
+        bar.anchorMax = Vector2.one;
+        bar.pivot = new Vector2(1f, 0.5f);
+        bar.sizeDelta = new Vector2(5f, 0f);
+        bar.anchoredPosition = Vector2.zero;
+        bar.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.08f);
+        RectTransform handle = UIKit.Rect("Handle", bar);
+        UIKit.Stretch(handle);
+        var handleImage = handle.gameObject.AddComponent<Image>();
+        handleImage.color = UIKit.Gold;
+        var scrollbar = bar.gameObject.AddComponent<Scrollbar>();
+        scrollbar.handleRect = handle;
+        scrollbar.targetGraphic = handleImage;
+        scrollbar.direction = Scrollbar.Direction.BottomToTop;
+        scroll.verticalScrollbar = scrollbar;
+        scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        return list;
     }
 
     void BuildArmoryCard(ArmoryItem item)
     {
         bool owned = Progression.Owns(item.id);
         bool equipped = Progression.IsEquipped(item);
+        bool rifle = item.category == ArmoryCategory.Weapon, second = rifle && owned && Progression.SecondWeaponId == item.id;
 
         RectTransform card = UIKit.Rect(item.id, armoryList);
         UIKit.Layout(card, 104f);
-        card.gameObject.AddComponent<Image>().color = equipped ? new Color(1f, 0.78f, 0.3f, 0.16f) : new Color(1f, 1f, 1f, 0.05f);
+        card.gameObject.AddComponent<Image>().color = equipped || second ? new Color(1f, 0.78f, 0.3f, 0.16f) : new Color(1f, 1f, 1f, 0.05f);
 
-        var name = UIKit.Text(card, item.name + (equipped ? "  <size=15><color=#FFC74D>SEÇİLİ</color></size>" : ""), 25f, Color.white, TextAlignmentOptions.TopLeft, true);
+        var name = UIKit.Text(card, item.name + (equipped || second ? $"  <size=15><color=#FFC74D>{(rifle ? equipped ? "1. YUVA" : "3. YUVA" : "SEÇİLİ")}</color></size>" : ""), 25f, Color.white, TextAlignmentOptions.TopLeft, true);
         name.rectTransform.anchorMin = new Vector2(0f, 0f);
         name.rectTransform.anchorMax = new Vector2(1f, 1f);
         name.rectTransform.offsetMin = new Vector2(20f, 10f);
@@ -484,6 +540,14 @@ public partial class MainMenu : MonoBehaviour
         info.rectTransform.offsetMin = new Vector2(20f, 10f);
         info.rectTransform.offsetMax = new Vector2(-280f, -40f);
         info.lineSpacing = 4f;
+
+        // Tüfek: hangi yuvada taşınacağı seçilir (2. yuva tabancanın)
+        if (rifle && owned)
+        {
+            SlotButton(card, "1. YUVA", -146f, !equipped, () => Progression.EquippedWeaponId = item.id);
+            SlotButton(card, "3. YUVA", -20f, !second && !(equipped && Progression.SecondWeaponId == null), () => Progression.SecondWeaponId = item.id);
+            return;
+        }
 
         // Eylem butonu
         string label;
@@ -501,14 +565,13 @@ public partial class MainMenu : MonoBehaviour
             label = equipped ? "ÇIKAR" : "TAK";
             action = () => { Progression.SuppressorEquipped = !Progression.SuppressorEquipped; RefreshArmory(); };
         }
-        else if (item.category == ArmoryCategory.Weapon || item.category == ArmoryCategory.Scope)
+        else if (item.category == ArmoryCategory.Scope)
         {
             label = equipped ? "SEÇİLİ" : "SEÇ";
             interactable = !equipped;
             action = () =>
             {
-                if (item.category == ArmoryCategory.Weapon) Progression.EquippedWeaponId = item.id;
-                else Progression.EquippedScopeId = item.id;
+                Progression.EquippedScopeId = item.id;
                 RefreshArmory();
             };
         }
@@ -525,6 +588,16 @@ public partial class MainMenu : MonoBehaviour
         rt.pivot = new Vector2(1f, 0.5f);
         rt.anchoredPosition = new Vector2(-20f, 0f);
         button.interactable = interactable;
+    }
+
+    void SlotButton(RectTransform card, string label, float x, bool interactable, System.Action select)
+    {
+        Button b = UIKit.Button(card, label, () => { select(); RefreshArmory(); }, new Vector2(114f, 56f), 17f);
+        var rt = (RectTransform)b.transform;
+        rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
+        rt.pivot = new Vector2(1f, 0.5f);
+        rt.anchoredPosition = new Vector2(x, 0f);
+        b.interactable = interactable;
     }
 
     static string ItemStats(ArmoryItem i)

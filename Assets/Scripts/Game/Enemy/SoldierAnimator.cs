@@ -50,7 +50,9 @@ public class SoldierAnimator : MonoBehaviour, IKeepAliveOnDeath
         clips[(int)Clip.Sit] = sit;
 
         animator.applyRootMotion = false;
-        animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+        // Ekranda olmasa da kemikler güncellensin: kemikler isabet kutusu ve göz noktasıdır, siperde
+        // eğilen asker kameradan çıkınca ayakta kalmış gibi davranıyordu
+        animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
         graph = PlayableGraph.Create(name + "_Anim");
         graph.SetTimeUpdateMode(DirectorUpdateMode.GameTime);

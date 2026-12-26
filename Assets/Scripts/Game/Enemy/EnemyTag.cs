@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// Dürbünle işaretlenmiş düşman. HUD, işaretlileri duvar arkasında bile ▼ ve mesafeyle gösterir;
-/// mini haritada kırmızı elmas belirir. Düşman ölünce (EnemyHealth bileşenleri kapatınca) işaret kalkar.
+/// haritalarda kırmızı elmas belirir (MapUI). Düşman ölünce (EnemyHealth bileşenleri kapatınca) işaret kalkar.
 /// </summary>
 public class EnemyTag : MonoBehaviour
 {
@@ -14,7 +14,6 @@ public class EnemyTag : MonoBehaviour
 
     public EnemyHealth Health { get; private set; }
     Transform head;
-    GameObject icon;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics() => All.Clear();
@@ -39,31 +38,9 @@ public class EnemyTag : MonoBehaviour
         if (TryGetComponent(out SoldierBrain brain)) head = brain.Head;
     }
 
-    void OnEnable()
-    {
-        All.Add(this);
-        CreateIcon();
-    }
+    void OnEnable() => All.Add(this);
 
-    void OnDisable()
-    {
-        All.Remove(this);
-        if (icon) Destroy(icon);
-    }
-
-    void CreateIcon()
-    {
-        icon = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        icon.name = "MinimapTag";
-        Destroy(icon.GetComponent<Collider>());
-        icon.layer = MinimapLayer;
-        icon.transform.SetParent(transform, false);
-        icon.transform.localPosition = Vector3.up * 6f;
-        icon.transform.localRotation = Quaternion.Euler(0f, 45f, 0f);
-        Vector3 s = transform.lossyScale;
-        icon.transform.localScale = new Vector3(3f / Mathf.Max(0.01f, s.x), 0.2f / Mathf.Max(0.01f, s.y), 3f / Mathf.Max(0.01f, s.z));
-        icon.GetComponent<Renderer>().sharedMaterial = WorldKit.Mat(new Color(1f, 0.25f, 0.2f), 0f, 0f, new Color(3f, 0.6f, 0.4f));
-    }
+    void OnDisable() => All.Remove(this);
 
     void Update()
     {

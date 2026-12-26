@@ -297,7 +297,7 @@ MonoBehaviour:
   damage: 100
   range: 1000
   bulletSpeed: 520
-  fireCooldown: 0.8
+  fireCooldown: 1
   hitMask:
     serializedVersion: 2
     m_Bits: 4294967295
@@ -2049,7 +2049,7 @@ MonoBehaviour:
   sprintSpeed: 7
   sprintDuration: 8
   sprintCooldown: 0.5
-  sprintFOV: 70
+  sprintFOV: 77
   useSprintBar: 1
   hideBarWhenFull: 1
   sprintBarBG: {fileID: 105274650}
@@ -2365,14 +2365,6 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1845256540}
     m_Modifications:
-    - target: {fileID: 8263262159586003595, guid: e1d863a49b791214da854b3b71d3448b, type: 3}
-      propertyPath: m_Enabled
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 8263262159586003595, guid: e1d863a49b791214da854b3b71d3448b, type: 3}
-      propertyPath: m_CastShadows
-      value: 0
-      objectReference: {fileID: 0}
     - target: {fileID: 8263262159587772523, guid: e1d863a49b791214da854b3b71d3448b, type: 3}
       propertyPath: m_LocalScale.x
       value: 1.4000002
@@ -2718,8 +2710,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 32925b246f95f5a40afc3dd3d46a92a8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  recoilUp: 6
-  recoilSide: 2
+  recoilUp: 4.04
+  recoilSide: 1.35
+  recoilRoll: 1
+  recoilPeakTime: 0.085
+  scopedKickPerDegree: 0.055
+  scopedKickLimit: 0.37
   snappiness: 6
   returnSpeed: 2
 --- !u!1 &1413957701
@@ -4202,7 +4198,7 @@ PrefabInstance:
     - target: {fileID: 2176387313407627310, guid: a5dc87fcbf00c104bb29f780e1493e5a, type: 3}
       propertyPath: 'm_Materials.Array.data[1]'
       value: 
-      objectReference: {fileID: 2100000, guid: b0b4de3bd6e976e4f8b3adc6e72377ed, type: 2}
+      objectReference: {fileID: 2100000, guid: 2cee80d2fac4b97050f22871f16e46b9, type: 2}
     - target: {fileID: 4948627693270178263, guid: a5dc87fcbf00c104bb29f780e1493e5a, type: 3}
       propertyPath: m_Layer
       value: 6
@@ -4218,7 +4214,7 @@ PrefabInstance:
     - target: {fileID: 5266997912403939718, guid: a5dc87fcbf00c104bb29f780e1493e5a, type: 3}
       propertyPath: 'm_Materials.Array.data[1]'
       value: 
-      objectReference: {fileID: 2100000, guid: 652107f36a28e44479c0b827dee5852a, type: 2}
+      objectReference: {fileID: 2100000, guid: 4ec57b9f7e3218a6b89c881bb7a5e27c, type: 2}
     - target: {fileID: 5566817224497006939, guid: a5dc87fcbf00c104bb29f780e1493e5a, type: 3}
       propertyPath: m_Materials.Array.size
       value: 1
@@ -4230,7 +4226,7 @@ PrefabInstance:
     - target: {fileID: 5566817224497006939, guid: a5dc87fcbf00c104bb29f780e1493e5a, type: 3}
       propertyPath: 'm_Materials.Array.data[1]'
       value: 
-      objectReference: {fileID: 2100000, guid: 652107f36a28e44479c0b827dee5852a, type: 2}
+      objectReference: {fileID: 2100000, guid: 4ec57b9f7e3218a6b89c881bb7a5e27c, type: 2}
     - target: {fileID: 5583401162161501312, guid: a5dc87fcbf00c104bb29f780e1493e5a, type: 3}
       propertyPath: m_LocalPosition.x
       value: 20.697536
@@ -4286,7 +4282,7 @@ PrefabInstance:
     - target: {fileID: 6960032644346457356, guid: a5dc87fcbf00c104bb29f780e1493e5a, type: 3}
       propertyPath: 'm_Materials.Array.data[1]'
       value: 
-      objectReference: {fileID: 2100000, guid: 8d530ffe6c4968843806085897955b9d, type: 2}
+      objectReference: {fileID: 2100000, guid: 072ffb864b84b5ca1b89b79687166a2b, type: 2}
     - target: {fileID: 7894412008274549141, guid: a5dc87fcbf00c104bb29f780e1493e5a, type: 3}
       propertyPath: m_Layer
       value: 6

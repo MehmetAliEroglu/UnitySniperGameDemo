@@ -139,9 +139,9 @@ public static class WeaponAttachments
     /// Ekleri kurar. Namlu ucunun (merminin çıkış noktası) namlu yönünde ne kadar ileri taşınması
     /// gerektiğini (metre) döndürür.
     /// </summary>
-    public static float Build(Transform gun, GunFrame f, ArmoryItem weapon)
+    public static float Build(Transform gun, GunFrame f, ArmoryItem weapon, bool ownModel = false)
     {
-        if (weapon == null) return 0f;
+        if (weapon == null || ownModel) return 0f;   // hazır modelin şarjörü, freni ve ayakları kendinde
         Vector3 fw = f.forward, up = f.up, right = f.right;
         float r = f.barrelRadius;
 
