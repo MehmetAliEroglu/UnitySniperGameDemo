@@ -221,7 +221,7 @@ public partial class SniperGunNew : MonoBehaviour
         // Donanım LevelDirector'dan gelmediyse (ör. başka bir sahne) kayıtlı donanımı kullan
         if (!loadoutApplied) ApplyLoadout(Progression.Current());
         baseLocalRotation = transform.localRotation;
-        BuildRifles(appliedLoadout);
+        BuildRifle();
         ApplyRecoil();
         // Ağır tüfeklerin iki ayağı var: yüzüstü yatınca açılır
         if (fpsController) fpsController.BipodAvailable = style == WeaponStyle.HeavyPenetrator;
@@ -255,7 +255,7 @@ public partial class SniperGunNew : MonoBehaviour
         aimProgress = Mathf.MoveTowards(aimProgress, aimInput ? 1f : 0f, dtU / Mathf.Max(0.01f, adsTime));
         isScoped = aimInput && aimProgress >= scopeInThreshold;
         scopedTimer = isScoped ? scopedTimer + dtU : 0f;
-        CurrentSpread = sidearmWanted ? SidearmSpread() : ComputeSpread();
+        CurrentSpread = SidearmDrawn ? SidearmSpread() : ComputeSpread();
         UpdateCrosshairSpread();
 
         if (model != null) model.SetCocked(ammoInMag > 0);   // arbalet: kiriş kurulu mu
@@ -292,7 +292,6 @@ public partial class SniperGunNew : MonoBehaviour
     public bool HasSuppressor { get; private set; }
 
     // ---- Donanım ----
-    Loadout appliedLoadout;
     bool loadoutApplied, wantSuppressor, boltAction = true;
     ArmoryItem weaponItem;
     WeaponModels model;          // silahın kendi 3D modeli (null: eski M40 + ekler)
@@ -319,9 +318,7 @@ public partial class SniperGunNew : MonoBehaviour
     /// </summary>
     public void ApplyLoadout(Loadout l)
     {
-        RestoreBaseStats();
         loadoutApplied = true;
-        appliedLoadout = l;
         if (l.weapon != null)
         {
             WeaponName = l.weapon.name;
@@ -411,7 +408,7 @@ public partial class SniperGunNew : MonoBehaviour
     float handClock = 99f;   // modelde ayrı sürgü kolu yoksa elin kendi saati
     float BoltLength => WeaponBolt.CycleTime / BoltRate + 0.03f;
 
-    void BuildMuzzleFlash(Transform body)
+    void BuildMuzzleFlash()
     {
         flash = null;
         if (!muzzlePoint || style == WeaponStyle.Crossbow) return;
@@ -419,7 +416,7 @@ public partial class SniperGunNew : MonoBehaviour
         Vector3 up = hasGunFrame ? gunFrame.up : muzzlePoint.up;
         // Eklentisiz tüfekte muzzlePoint namlunun önünde kalabilir: alev modelin ölçülen ucunda çıksın
         bool stock = hasGunFrame && model == null && gunFrame.measured && !HasSuppressor && (weaponItem == null || weaponItem.style == WeaponStyle.BoltAction);
-        flash = MuzzleFlash.Create(body, stock ? gunFrame.tip : muzzlePoint.position, forward, up);
+        flash = MuzzleFlash.Create(transform, stock ? gunFrame.tip : muzzlePoint.position, forward, up);
     }
 
     float FlashPower => style == WeaponStyle.SemiAuto ? 0.8f
@@ -640,8 +637,6 @@ public partial class SniperGunNew : MonoBehaviour
     public void AddReserve(int amount)
     {
         reserveAmmo += Mathf.Max(0, amount);
-        Rifle other = rifles[1 - rifleIndex];
-        if (other != null) other.reserve += Mathf.Max(0, amount);
         if (amount > 0) sidearmReserve += sidearmMagazine;   // tabancaya da bir şarjör
     }
 
@@ -683,7 +678,7 @@ public partial class SniperGunNew : MonoBehaviour
 
         transform.localPosition = Vector3.Lerp(hipPosition, calculatedScopedPosition, t) + reloadPos;
         transform.localRotation = baseLocalRotation * Quaternion.Euler(reloadRot);
-        float stow = Mathf.Max(switchBlend * 2f, rifleSwap);
+        float stow = Mathf.Max(switchBlend * 2f, handsBlend);
         if (stow > 0f)
         {
             // Tüfek indiriliyor / kaldırılıyor
@@ -731,12 +726,12 @@ public partial class SniperGunNew : MonoBehaviour
     {
         if (scopeOverlay && scopeOverlay.activeSelf != isScoped) scopeOverlay.SetActive(isScoped);
         if (vignetteOverlay && vignetteOverlay.activeSelf != isScoped) vignetteOverlay.SetActive(isScoped);
-        if (crosshairScript) crosshairScript.SetVisibility(!aimInput && !sidearmAiming && !cinematic);
+        if (crosshairScript) crosshairScript.SetVisibility(!aimInput && !sidearmAiming && !cinematic && !handsWanted);
         FadeCrosshair();
 
         if (hideGunWhenScoped && gunRenderers != null)
         {
-            bool hidden = isScoped || RifleStowed;
+            bool hidden = isScoped || RifleStowed || handsBlend >= 1f;
             foreach (Renderer r in gunRenderers)
                 if (r && r.enabled == hidden) r.enabled = !hidden;
         }

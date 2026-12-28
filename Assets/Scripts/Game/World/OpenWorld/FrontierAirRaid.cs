@@ -104,7 +104,7 @@ public class FrontierAirRaid : MonoBehaviour
         firstHit = clock + Warning;
         zoneEnd = firstHit + 9f;
         TimeLeft = Warning;
-        Sfx.PlayUI(Sfx.Siren, 0.35f);
+        Sfx.PlayUI(Sfx.AirRaid, 0.4f);
         MissionUI.Announce("<color=#FF5A4A>HAVA SALDIRISI</color>\n<size=22>Haritadaki kırmızı alandan uzak dur</size>");
     }
 
@@ -130,7 +130,7 @@ public class FrontierAirRaid : MonoBehaviour
     {
         TimeLeft = Mathf.Max(0f, firstHit - clock);
         bool inside = Inside(player.transform.position);
-        if (inside && !wasInside && TimeLeft > 0f) Sfx.PlayUI(Sfx.Siren, 0.6f);
+        if (inside && !wasInside && TimeLeft > 0f) Sfx.PlayUI(Sfx.DangerZone, 0.5f);
         wasInside = inside;
 
         if (!jetsSent && TimeLeft <= RunIn / Speed + 0.5f)

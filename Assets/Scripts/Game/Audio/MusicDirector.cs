@@ -5,6 +5,7 @@ using UnityEngine;
 /// - Gizlilik: kimse bir şeyden şüphelenmiyor
 /// - Gerilim: bir asker şüpheleniyor / tetikte / ceset buldu
 /// - Çatışma: alarm, ateş eden asker ya da nişan alan keskin nişancı (bittikten sonra 8 sn daha sürer)
+/// Temanın kayıtlı müziği varsa (Resources/Audio/Music/) katmanların yerine o liste çalar: bkz. MusicPlaylist.
 /// Ağır çekimde perde düşer, duraklatınca kısılır, görev bitince kapanış akoru çalar.
 /// </summary>
 public class MusicDirector : MonoBehaviour
@@ -15,6 +16,7 @@ public class MusicDirector : MonoBehaviour
     readonly float[] volumes = new float[3];
     AudioSource stingerSource;
     MusicSynth.Style style;
+    MusicPlaylist playlist;
     bool menuMode, ended;
     float combatHold;
     int intensity;
@@ -29,6 +31,7 @@ public class MusicDirector : MonoBehaviour
         var m = go.AddComponent<MusicDirector>();
         m.style = MusicSynth.ForTheme(theme);
         m.menuMode = menu;
+        if (!menu) m.playlist = MusicPlaylist.TryCreate(theme, go);
         m.Build();
         return m;
     }
@@ -36,7 +39,7 @@ public class MusicDirector : MonoBehaviour
     void Build()
     {
         double startAt = AudioSettings.dspTime + 0.15;
-        for (int i = 0; i < layers.Length; i++)
+        for (int i = 0; i < layers.Length && playlist == null; i++)
         {
             var src = gameObject.AddComponent<AudioSource>();
             src.clip = MusicSynth.Layer(style, i);
@@ -84,6 +87,18 @@ public class MusicDirector : MonoBehaviour
 
         float duck = GameTime.Paused && !ended ? 0.35f : 1f;
         float pitch = GameTime.Paused ? 1f : Mathf.Lerp(0.7f, 1f, Mathf.Sqrt(Mathf.Clamp01(Time.timeScale)));
+
+        if (playlist != null)
+        {
+            // Deneme tuşları: N sıradaki parça, Shift+N türü sabitle (sakin / gerilim / aksiyon / otomatik)
+            if (!GameTime.Paused && !ended && Input.GetKeyDown(KeyCode.N))
+            {
+                if (Input.GetKey(KeyCode.LeftShift)) playlist.CycleForced();
+                else playlist.Next();
+            }
+            playlist.Tick(dt, target, ended, Master * duck, pitch);
+            return;
+        }
 
         for (int i = 0; i < layers.Length; i++)
         {

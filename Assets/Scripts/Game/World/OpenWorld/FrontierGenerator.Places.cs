@@ -87,19 +87,62 @@ public partial class FrontierGenerator
         return Add(new FrontierProp { shape = FrontierProp.Shape.Model, model = path, pos = pos, euler = V(0f, yaw, 0f), size = V(size, size, size), fitHeight = fitHeight, collider = collider, tint = paint.HasValue, color = paint ?? Color.white });
     }
 
-    void SandbagWall(Frame f, float x, float z, float length, float hgt, float turn)
+    /// <summary>Kum torbası duvarı. Araziye uyar: iki ucu zemine oturur, eğimde duvar da yatar.</summary>
+    /// <param name="level">Döşeme ya da mevzi üstünde: araziye uydurma, f'nin yüksekliğinde düz dursun</param>
+    void SandbagWall(Frame f, float x, float z, float length, float hgt, float turn, bool level = false)
     {
         int rows = Mathf.Max(1, Mathf.RoundToInt(hgt / 0.28f));
         Frame w = f.Sub(x, z, turn);
+        float left = w.o.y, right = w.o.y;
+        if (!level)
+        {
+            left = GroundUnder(w.At(-length * 0.5f, 0f, 0f));
+            right = GroundUnder(w.At(length * 0.5f, 0f, 0f));
+            float sink = 0f;            // ortadaki çukurda da altı boş kalmasın
+            for (float t = 0.2f; t < 0.9f; t += 0.2f)
+                sink = Mathf.Max(sink, Mathf.Lerp(left, right, t) - GroundUnder(w.At((t - 0.5f) * length, 0f, 0f)));
+            left -= Mathf.Min(sink, 0.35f);
+            right -= Mathf.Min(sink, 0.35f);
+        }
+        float slope = Mathf.Atan2(right - left, length) * Mathf.Rad2Deg;
         for (int r = 0; r < rows; r++)
         {
             // tek tek torbalar; sıralar tuğla gibi kaydırılır
             float len = length - (r % 2) * 0.34f;
             int n = Mathf.Max(1, Mathf.RoundToInt(len / 0.66f));
             for (int i = 0; i < n; i++)
-                Box(w, (i + 0.5f) * len / n - len * 0.5f, r * 0.27f - 0.02f, Range(-0.03f, 0.03f), len / n - 0.035f, 0.265f, Range(0.5f, 0.58f) - r * 0.03f, Vary(Bags, 0.03f), Range(-5f, 5f), 0f, Range(-3.5f, 3.5f), false);
+            {
+                float bx = (i + 0.5f) * len / n - len * 0.5f, rise = Mathf.Lerp(left, right, bx / length + 0.5f) - w.o.y;
+                Box(w, bx, rise + r * 0.27f - 0.02f, Range(-0.03f, 0.03f), len / n - 0.035f, 0.265f, Range(0.5f, 0.58f) - r * 0.03f, Vary(Bags, 0.03f), Range(-5f, 5f), 0f, slope + Range(-3.5f, 3.5f), false);
+            }
         }
-        Collider(f, x, 0f, z, length, rows * 0.28f, 0.6f, turn);
+        var body = new Frame(V(w.o.x, (left + right) * 0.5f, w.o.z), w.yaw);
+        Box(body, 0f, 0f, 0f, length, rows * 0.28f, 0.6f, Color.white, 0f, 0f, slope).visible = false;
+    }
+
+    /// <summary>Kalın bir parçanın altındaki en alçak zemin (çevresindeki 30 cm dahil).</summary>
+    float GroundUnder(Vector3 p)
+    {
+        float y = plan.Height(p.x, p.z);
+        foreach (float s in new[] { -0.3f, 0.3f }) y = Mathf.Min(y, Mathf.Min(plan.Height(p.x + s, p.z), plan.Height(p.x, p.z + s)));
+        return y;
+    }
+
+    /// <summary>Zeminin eğimi: (öne yatma, yana yatma) derece. Araçlar ve ağır parçalar yere paralel dursun.</summary>
+    (float pitch, float roll) Lean(Vector3 pos, float yaw, float length, float width)
+    {
+        var f = new Frame(pos, yaw);
+        float H(float x, float z) { Vector3 q = f.At(x, 0f, z); return plan.Height(q.x, q.z); }
+        return (-Mathf.Atan2(H(0f, length * 0.5f) - H(0f, -length * 0.5f), length) * Mathf.Rad2Deg,
+                Mathf.Atan2(H(width * 0.5f, 0f) - H(-width * 0.5f, 0f), width) * Mathf.Rad2Deg);
+    }
+
+    /// <summary>Yola konan beton blok: zemine oturur ve eğimle yatar.</summary>
+    void ConcreteBlock(Frame f, float x, float z, float turn)
+    {
+        Vector3 pos = OnGround(f, x, z);
+        var (pitch, roll) = Lean(pos, f.yaw + turn, 0.6f, 2.2f);
+        Box(new Frame(pos, f.yaw), 0f, -0.05f, 0f, 2.2f, 0.95f, 0.6f, Concrete, turn, pitch, roll);
     }
 
     /// <summary>Görünmez çarpışma kutusu.</summary>
@@ -225,7 +268,9 @@ public partial class FrontierGenerator
         for (int i = 0; i < rubble; i++)
         {
             float s = Range(0.25f, 0.8f);
-            Box(f, hc.x + Range(-2.4f, 2.4f), -0.12f, hc.z + Range(-2.4f, 2.4f), s, s * 0.6f, s * Range(0.7f, 1.4f), Vary(i % 3 == 0 ? Brick : Dim(wall, 0.85f)), Range(0f, 90f), Range(-18f, 18f), Range(-18f, 18f), false);
+            float rx = hc.x + Range(-2.4f, 2.4f), rz = hc.z + Range(-2.4f, 2.4f);
+            bool outside = Mathf.Abs(rx) > hx || Mathf.Abs(rz) > hz;        // duvarın dışına saçılan moloz araziye düşer
+            Box(f, rx, (outside ? OnGround(f, rx, rz).y - f.o.y : 0f) - 0.12f, rz, s, s * 0.6f, s * Range(0.7f, 1.4f), Vary(i % 3 == 0 ? Brick : Dim(wall, 0.85f)), Range(0f, 90f), Range(-18f, 18f), Range(-18f, 18f), false);
         }
         if (!nest)
             for (int i = 0; i < 3; i++)
@@ -238,7 +283,7 @@ public partial class FrontierGenerator
             Box(f, 0f, floor - 0.2f, hz - 1.9f, w - 0.3f, 0.2f, 3.5f, WoodC);
             Stairs(f, hx - 0.95f, 0f, hz - 3.6f - 3.4f, 0f, floor, 3.4f, 1.1f, WoodDark);
             foreach (float px in new[] { -hx * 0.45f, hx * 0.2f }) Box(f, px, 0f, hz - 3.5f, 0.2f, floor - 0.2f, 0.2f, WoodDark);
-            SandbagWall(new Frame(f.At(0f, floor, hz - 0.65f), f.yaw), 0f, 0f, 2f, 0.55f, 0f);
+            SandbagWall(new Frame(f.At(0f, floor, hz - 0.65f), f.yaw), 0f, 0f, 2f, 0.55f, 0f, true);
         }
     }
 
@@ -447,7 +492,7 @@ public partial class FrontierGenerator
         House(f.Sub(-10f, 1f, 90f), 5, 4, 2.7f, 0f, Concrete);
         SandbagWall(f, 5.2f, -8f, 4.5f, 1.1f, 0f); SandbagWall(f, -5.2f, -8f, 4.5f, 1.1f, 0f);
         SandbagWall(f, 5.2f, 8f, 4.5f, 1.1f, 0f); SandbagWall(f, 7.6f, -6f, 4f, 1.1f, 90f);
-        foreach (float z in new[] { -13f, 13f }) { Box(f, -1.9f, 0f, z, 2.2f, 0.9f, 0.6f, Concrete, 8f); Box(f, 1.9f, 0f, z + 4.5f, 2.2f, 0.9f, 0.6f, Concrete, -6f); }
+        foreach (float z in new[] { -13f, 13f }) { ConcreteBlock(f, -1.9f, z, 8f); ConcreteBlock(f, 1.9f, z + 4.5f, -6f); }
         // kalkık bariyer
         Box(f, 3.6f, 0f, 0f, 0.35f, 1.1f, 0.35f, Metal);
         for (int i = 0; i < 6; i++)
@@ -590,6 +635,8 @@ public partial class FrontierGenerator
     {
         FrontierProp t = Model(Chance(0.6f) ? "Cars/truck" : "Cars/truck-flat", plan.Ground(pos.x, pos.z), yaw, 7f);
         t.tint = true; t.color = Vary(Olive);
+        var (pitch, roll) = Lean(pos, yaw, 4.5f, 2f);
+        t.euler = V(pitch, yaw, roll);
     }
 
     void Wreck(Vector3 pos, float yaw, string model, float size, bool smoke)
@@ -597,7 +644,8 @@ public partial class FrontierGenerator
         pos = plan.Ground(pos.x, pos.z);
         FrontierProp w = Model(model, pos + Vector3.up * -0.12f, yaw, size);
         w.tint = true; w.color = Chance(0.45f) ? Rust * 0.8f : Burnt;
-        w.euler = V(Range(-5f, 5f), yaw, Range(-7f, 7f));
+        var (pitch, roll) = Lean(pos, yaw, size * 0.65f, 2f);
+        w.euler = V(pitch + Range(-5f, 5f), yaw, roll + Range(-7f, 7f));
         var f = new Frame(pos, yaw);
         for (int i = 0; i < 4; i++)
         {
@@ -611,7 +659,7 @@ public partial class FrontierGenerator
 
     void Hedgehog(Vector3 pos, float yaw)
     {
-        var f = new Frame(pos, yaw);
+        var f = new Frame(plan.Ground(pos.x, pos.z), yaw);
         Box(f, 0f, 0.5f, 0f, 0.13f, 0.13f, 1.9f, Rust, 0f, 42f, 0f, false);
         Box(f, 0f, 0.5f, 0f, 0.13f, 0.13f, 1.9f, Rust, 120f, 42f, 0f, false);
         Box(f, 0f, 0.5f, 0f, 0.13f, 0.13f, 1.9f, Rust, 240f, 42f, 0f, false);
@@ -621,10 +669,13 @@ public partial class FrontierGenerator
     void Wire(Vector3 pos, float yaw)
     {
         var f = new Frame(pos, yaw);
+        Vector3 end = f.At(5f, 0f, 0f);
+        float rise = plan.Height(end.x, end.z) - pos.y, slope = Mathf.Clamp(Mathf.Atan2(rise, 5f) * Mathf.Rad2Deg, -30f, 30f);   // tel sonraki kazığa uzanır
+        rise = Mathf.Tan(slope * Mathf.Deg2Rad) * 2.5f;
         foreach (float s in new[] { -1f, 1f })
             Box(f, 0f, -0.1f, 0f, 0.07f, 1.35f, 0.07f, WoodDark, 0f, 0f, 32f * s, false).detail = true;
         for (int i = 0; i < 3; i++)
-            Box(f, 2.5f, 0.3f + i * 0.3f, 0f, 5f, 0.025f, 0.025f, Metal, 0f, 0f, Range(-2.5f, 2.5f), false).detail = true;
+            Box(f, 2.5f, rise + 0.3f + i * 0.3f, 0f, 5f, 0.025f, 0.025f, Metal, 0f, 0f, slope + Range(-2.5f, 2.5f), false).detail = true;
     }
     #endregion
 
@@ -743,7 +794,7 @@ public partial class FrontierGenerator
     /// <summary>Sırt mevzisi: kum torbası hilali (ortası yüzüstü atış için alçak), kayalar, kamuflaj ağı, mühimmat.</summary>
     void RidgeNest(Frame f, bool enemy)
     {
-        SandbagWall(f, 0f, 1.7f, 1.5f, 0.3f, 0f);
+        SandbagWall(f, 0f, 1.7f, 1.5f, 0.3f, 0f, true);
         foreach (float s in new[] { -1f, 1f })
         {
             SandbagWall(f, s * 1.75f, 1.45f, 2f, 0.85f, s * 14f);
@@ -1034,7 +1085,12 @@ public partial class FrontierGenerator
         // Siper içi ve kenarı: birkaç kırık tahta
         foreach (var line in plan.trenches)
             for (int i = 0; i < line.Count - 1; i++)
-                Box(new Frame(line[i], YawTo(line[i], line[i + 1])), 0f, 0.02f, 2.5f, 0.75f, 0.05f, 3.2f, WoodDark, Range(-7f, 7f), 0f, 0f, false).detail = true;
+            {
+                float yaw = YawTo(line[i], line[i + 1]);
+                Vector3 mid = new Frame(line[i], yaw).At(0f, 0f, 2.5f);
+                mid = plan.Ground(mid.x, mid.z);
+                Box(new Frame(mid, yaw), 0f, 0.01f, 0f, 0.75f, 0.05f, 3.2f, WoodDark, Range(-7f, 7f), Lean(mid, yaw, 3.2f, 0.75f).pitch, 0f, false).detail = true;
+            }
     }
 
     bool InsidePlace(Vector3 p, float margin)

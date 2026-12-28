@@ -93,7 +93,7 @@ public partial class MainMenu : MonoBehaviour
 
         fade.alpha = Mathf.MoveTowards(fade.alpha, fadeTarget, dt * 3f);
 
-        if (Input.GetKeyDown(KeyCode.Escape) && activeView != mainView) ShowView(mainView);
+        if ((Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1)) && activeView != mainView) ShowView(mainView);
 
         OrbitCamera(dt);
     }
@@ -522,13 +522,12 @@ public partial class MainMenu : MonoBehaviour
     {
         bool owned = Progression.Owns(item.id);
         bool equipped = Progression.IsEquipped(item);
-        bool rifle = item.category == ArmoryCategory.Weapon, second = rifle && owned && Progression.SecondWeaponId == item.id;
 
         RectTransform card = UIKit.Rect(item.id, armoryList);
         UIKit.Layout(card, 104f);
-        card.gameObject.AddComponent<Image>().color = equipped || second ? new Color(1f, 0.78f, 0.3f, 0.16f) : new Color(1f, 1f, 1f, 0.05f);
+        card.gameObject.AddComponent<Image>().color = equipped ? new Color(1f, 0.78f, 0.3f, 0.16f) : new Color(1f, 1f, 1f, 0.05f);
 
-        var name = UIKit.Text(card, item.name + (equipped || second ? $"  <size=15><color=#FFC74D>{(rifle ? equipped ? "1. YUVA" : "3. YUVA" : "SEÇİLİ")}</color></size>" : ""), 25f, Color.white, TextAlignmentOptions.TopLeft, true);
+        var name = UIKit.Text(card, item.name + (equipped ? "  <size=15><color=#FFC74D>SEÇİLİ</color></size>" : ""), 25f, Color.white, TextAlignmentOptions.TopLeft, true);
         name.rectTransform.anchorMin = new Vector2(0f, 0f);
         name.rectTransform.anchorMax = new Vector2(1f, 1f);
         name.rectTransform.offsetMin = new Vector2(20f, 10f);
@@ -540,14 +539,6 @@ public partial class MainMenu : MonoBehaviour
         info.rectTransform.offsetMin = new Vector2(20f, 10f);
         info.rectTransform.offsetMax = new Vector2(-280f, -40f);
         info.lineSpacing = 4f;
-
-        // Tüfek: hangi yuvada taşınacağı seçilir (2. yuva tabancanın)
-        if (rifle && owned)
-        {
-            SlotButton(card, "1. YUVA", -146f, !equipped, () => Progression.EquippedWeaponId = item.id);
-            SlotButton(card, "3. YUVA", -20f, !second && !(equipped && Progression.SecondWeaponId == null), () => Progression.SecondWeaponId = item.id);
-            return;
-        }
 
         // Eylem butonu
         string label;
@@ -565,13 +556,14 @@ public partial class MainMenu : MonoBehaviour
             label = equipped ? "ÇIKAR" : "TAK";
             action = () => { Progression.SuppressorEquipped = !Progression.SuppressorEquipped; RefreshArmory(); };
         }
-        else if (item.category == ArmoryCategory.Scope)
+        else if (item.category == ArmoryCategory.Weapon || item.category == ArmoryCategory.Scope)
         {
             label = equipped ? "SEÇİLİ" : "SEÇ";
             interactable = !equipped;
             action = () =>
             {
-                Progression.EquippedScopeId = item.id;
+                if (item.category == ArmoryCategory.Weapon) Progression.EquippedWeaponId = item.id;
+                else Progression.EquippedScopeId = item.id;
                 RefreshArmory();
             };
         }
@@ -590,23 +582,13 @@ public partial class MainMenu : MonoBehaviour
         button.interactable = interactable;
     }
 
-    void SlotButton(RectTransform card, string label, float x, bool interactable, System.Action select)
-    {
-        Button b = UIKit.Button(card, label, () => { select(); RefreshArmory(); }, new Vector2(114f, 56f), 17f);
-        var rt = (RectTransform)b.transform;
-        rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
-        rt.pivot = new Vector2(1f, 0.5f);
-        rt.anchoredPosition = new Vector2(x, 0f);
-        b.interactable = interactable;
-    }
-
     static string ItemStats(ArmoryItem i)
     {
         switch (i.category)
         {
             case ArmoryCategory.Weapon:
                 return $"<color=#FFC74D>{Armory.StyleName(i.style)}</color>  ·  Hasar {i.damage:0}  ·  {i.muzzleVelocity:0} m/s  ·  Şarjör {i.magazine}  ·  " +
-                       $"Atış aralığı {i.fireCooldown:0.0} sn  ·  Ses %{i.noise * 100f:0}  ·  Rüzgâr %{i.windEffect * 100f:0}" +
+                       $"Atış aralığı {i.fireCooldown:0.0} sn  ·  Ses %{i.noise * 100f:0}  ·  Rüzgâr %{i.windEffect * 100f:0}  ·  <nobr>{i.weight:0.0} kg (koşu %{Armory.SprintFactor(i.weight) * 100f:0})</nobr>" +
                        (i.penetration > 0f ? $"  ·  <color=#FFFFFF>Delme {i.penetration:0.00} m</color>" : "");
             case ArmoryCategory.Scope:
                 return "Büyütme: " + string.Join(" · ", i.magnifications.Select(m => $"{m:0}x"));

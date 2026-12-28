@@ -35,12 +35,12 @@ public partial class SniperGunNew
     bool sidearmMagIn;
 
     /// <summary>Tabanca elde mi (ya da ele alınıyor mu)?</summary>
-    public bool SidearmDrawn => sidearmWanted;
+    public bool SidearmDrawn => sidearmWanted && !handsWanted;
     /// <summary>Tüfek tamamen indirildi: çizilmez.</summary>
     bool RifleStowed => switchBlend >= 0.5f;
 
     // ---- HUD: eldeki silahın değerleri ----
-    public string ActiveName => sidearmWanted ? SidearmTitle : WeaponName;
+    public string ActiveName => handsWanted ? "Boş el" : sidearmWanted ? SidearmTitle : WeaponName;
     public int ActiveAmmo => sidearmWanted ? sidearmAmmo : AmmoInMagazine;
     public int ActiveReserve => infiniteReserve ? 999 : sidearmWanted ? sidearmReserve : ReserveAmmo;
     public bool ActiveReloading => sidearmWanted ? sidearmReload > 0f : IsReloading;
@@ -78,13 +78,15 @@ public partial class SniperGunNew
         sidearmFlash = MuzzleFlash.Create(sidearm, sidearm.position, sidearm.forward, sidearm.up);
         sidearmAmmo = sidearmMagazine;
         PoseSidearm(0f);
+        if (fpsController) fpsController.WeaponPosed += PoseSidearmLate;
     }
 
     /// <summary>Silah değiştir. drawn: tabanca ele alınsın.</summary>
     public void DrawSidearm(bool drawn)
     {
-        if (!sidearm || sidearmWanted == drawn) return;
+        if (!sidearm || (sidearmWanted == drawn && !handsWanted)) return;
         sidearmWanted = drawn;
+        handsWanted = false;
         if (drawn)
         {
             // Yarım kalan şarjör değişimi iptal olur (tüfeğe dönünce baştan)
@@ -94,7 +96,7 @@ public partial class SniperGunNew
         else
         {
             sidearmReload = 0f;
-            nextFireTime = Mathf.Max(nextFireTime, Time.time + SwitchTime);
+            WakeRifle();
         }
         Sfx.Play2D(Sfx.Pouch, 0.5f, drawn ? 1.15f : 0.95f);
     }
@@ -104,10 +106,10 @@ public partial class SniperGunNew
     {
         if (!sidearm) return;
         switchBlend = Mathf.MoveTowards(switchBlend, sidearmWanted ? 1f : 0f, dtU / SwitchTime);
-        bool shown = RifleStowed && !cinematic;
+        bool shown = RifleStowed && handsBlend < 1f && !cinematic;
         foreach (Renderer r in sidearmRenderers) if (r.enabled != shown) r.enabled = shown;
 
-        bool ready = sidearmWanted && switchBlend >= 1f && !cinematic;
+        bool ready = SidearmDrawn && handsBlend <= 0f && switchBlend >= 1f && !cinematic;
         sidearmAiming = ready && sidearmReload <= 0f && Input.GetMouseButton(1);
 
         if (sidearmReload > 0f)
@@ -140,12 +142,24 @@ public partial class SniperGunNew
                 }
             }
         }
-        PoseSidearm(dtU);
+        if (!fpsController) PoseSidearm(dtU);
+    }
+
+    // Tabancanın yeri kamera ve silah tutucusu yerine konduktan SONRA hesaplanır. Önce hesaplanınca A/D'ye
+    // basıldığı karede eski duruşa göre çiziliyor, bir an yana sıçrıyordu.
+    void PoseSidearmLate()
+    {
+        if (sidearm && sidearmHolder) PoseSidearm(Mathf.Min(Time.unscaledDeltaTime, 0.05f));
+    }
+
+    void OnDestroy()
+    {
+        if (fpsController) fpsController.WeaponPosed -= PoseSidearmLate;
     }
 
     void ReloadSidearm()
     {
-        if (!sidearmWanted || sidearmReload > 0f || sidearmAmmo >= sidearmMagazine || (!infiniteReserve && sidearmReserve <= 0)) return;
+        if (!SidearmDrawn || sidearmReload > 0f || sidearmAmmo >= sidearmMagazine || (!infiniteReserve && sidearmReserve <= 0)) return;
         sidearmReload = sidearmReloadTime;
         sidearmMagIn = false;
         Sfx.Play2D(Sfx.MagOut, 0.65f, 1.2f);
@@ -213,7 +227,7 @@ public partial class SniperGunNew
         sidearmKick = Mathf.MoveTowards(sidearmKick, 0f, dtU * 4.5f);
         sidearmAimBlend = Mathf.MoveTowards(sidearmAimBlend, sidearmAiming ? 1f : 0f, dtU / 0.14f);
         float aim = Smooth(sidearmAimBlend);
-        float lowered = 1f - Smooth(Mathf.Clamp01(switchBlend * 2f - 1f));
+        float lowered = Mathf.Max(1f - Smooth(Mathf.Clamp01(switchBlend * 2f - 1f)), Smooth(handsBlend));
         float p = sidearmReload > 0f ? ActiveReloadProgress : 0f;
         float tilt = sidearmReload > 0f ? Smooth(Mathf.Clamp01(p / 0.2f)) * (1f - Smooth(Mathf.Clamp01((p - 0.72f) / 0.28f))) : 0f;
 

@@ -51,7 +51,7 @@ public class GameHUD : MonoBehaviour
     // İşaretli düşmanlar ve ses maskesi
     readonly List<TextMeshProUGUI> tagMarkers = new List<TextMeshProUGUI>();
     readonly RaycastHit[] tagHits = new RaycastHit[8];
-    TextMeshProUGUI maskText;
+    TextMeshProUGUI maskText, musicText;
     static readonly Color TagColor = new Color(1f, 0.55f, 0.2f);
 
     // Balistik (dürbün çentikleri ve bilgi satırı)
@@ -60,14 +60,10 @@ public class GameHUD : MonoBehaviour
     TextMeshProUGUI scopeReadout, hipReadout;
     static readonly float[] TickDistances = { 100f, 200f, 300f, 400f, 500f, 600f, 800f, 1000f };
 
-    // Can barı (sahnedeki tasarım ya da yedek) ve dürbün nefes/odak barları
-    RectTransform healthFill;
-    Image healthFillImage;
-    Color healthBaseColor = Color.white;
-    Vector3 healthBaseScale = Vector3.one;
+    // Dürbünün iki yanındaki yarım ay göstergeler: solda nefes ve can, sağda odak
     bool vitalsHooked;
     CanvasGroup scopeVitals;
-    Image breathFill, focusFill;
+    ArcBar breathArc, focusArc, scopeHealthArc;
     TextMeshProUGUI breathLabel, focusLabel;
 
     public static GameHUD Create(MissionManager mission)
@@ -175,6 +171,11 @@ public class GameHUD : MonoBehaviour
         maskText.outlineWidth = 0.2f;
         maskText.outlineColor = new Color32(0, 0, 0, 220);
 
+        musicText = UIKit.Text(transform, "", 17f, UIKit.TextDim, TextAlignmentOptions.Center, true);
+        musicText.rectTransform.anchorMin = musicText.rectTransform.anchorMax = musicText.rectTransform.pivot = new Vector2(0.5f, 0f);
+        musicText.rectTransform.anchoredPosition = new Vector2(0f, 18f);
+        musicText.rectTransform.sizeDelta = new Vector2(800f, 26f);
+
         GameEvents.ShotHit += OnShotHit;
         GameEvents.KillConfirmed += OnKill;
         GameEvents.AlarmRaised += OnAlarm;
@@ -207,6 +208,9 @@ public class GameHUD : MonoBehaviour
         UpdateVitals(cinematic);
         UpdateTagMarkers(cinematic);
         UpdateMasking();
+
+        musicText.alpha = Mathf.Clamp01(MusicPlaylist.LabelTime);
+        if (musicText.alpha > 0f) musicText.text = MusicPlaylist.NowPlaying;
 
         shownScore = (int)Mathf.MoveTowards(shownScore, mission ? mission.Score : 0, Mathf.Max(20f, dt * 2000f));
         scoreText.text = $"PUAN  <color=#FFFFFF><b>{shownScore:N0}</b></color>";
@@ -279,7 +283,13 @@ public class GameHUD : MonoBehaviour
 
     void UpdateAmmo()
     {
-        if (!gun) { ammoText.text = ""; return; }
+        if (!gun || gun.HandsFree)
+        {
+            ammoText.text = gun ? "<size=40><color=#D8D8D8>BOŞ EL</color></size>" : "";
+            ammoHint.text = "";
+            reloadBar.rectTransform.sizeDelta = new Vector2(0f, 4f);
+            return;
+        }
         string reserve = gun.InfiniteReserve ? "∞" : gun.ActiveReserve.ToString();
         string magColor = gun.ActiveAmmo == 0 ? "#FF6A5E" : "#FFFFFF";
         ammoText.text = $"<color={magColor}>{gun.ActiveAmmo}</color><size=32><color=#9A9A9A> / {reserve}</color></size>";
@@ -298,10 +308,16 @@ public class GameHUD : MonoBehaviour
         }
     }
 
+    const float AlertSoundGap = 20f;
+    float lastAlertSound = -100f;
+
     void OnAlarm(Vector3 source)
     {
         alarmFlash = 1f;
-        Sfx.PlayUI(Sfx.Siren, 0.55f);
+        // Alarm, çalındığı yerden duyulur. Açık arazide her bölge ayrı alarm verdiği için arka arkaya çalmaz.
+        if (Time.unscaledTime - lastAlertSound < AlertSoundGap) return;
+        lastAlertSound = Time.unscaledTime;
+        Sfx.Play3D(Sfx.EnemyAlert, source, 0.55f, 70f, 700f);
     }
 
     void UpdateAlarm(float dt)
@@ -468,116 +484,84 @@ public class GameHUD : MonoBehaviour
         hipReadout.rectTransform.anchorMax = new Vector2(1f, 1f);
         hipReadout.rectTransform.pivot = new Vector2(1f, 0f);
         hipReadout.rectTransform.anchoredPosition = new Vector2(0f, 32f);
-        hipReadout.rectTransform.sizeDelta = new Vector2(0f, 24f);
+        hipReadout.rectTransform.sizeDelta = new Vector2(500f, 24f);        // sola doğru uzar, alt satıra taşmaz
 
-        // Dürbündeyken: NEFES ve ODAK barları (etiketli, ne işe yaradıkları belli)
-        RectTransform vitals = UIKit.Rect("ScopeVitals", transform, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 140f), new Vector2(520f, 52f));
+        var mid = new Vector2(0.5f, 0.5f);
+        RectTransform vitals = UIKit.Rect("ScopeVitals", transform, mid, mid, Vector2.zero, Vector2.zero);
         scopeVitals = vitals.gameObject.AddComponent<CanvasGroup>();
         scopeVitals.alpha = 0f;
         scopeVitals.blocksRaycasts = false;
-        (breathLabel, breathFill) = VitalBar(vitals, 26f, new Color(0.55f, 0.85f, 1f));
-        (focusLabel, focusFill) = VitalBar(vitals, 0f, UIKit.Gold);
+        breathArc = ArcBar.Create(vitals, "Breath", true, ScopeArcRadius, 13f, 30f, BreathColor);
+        focusArc = ArcBar.Create(vitals, "Focus", false, ScopeArcRadius, 13f, 30f, UIKit.Gold);
+        scopeHealthArc = ArcBar.Create(vitals, "Health", true, ScopeArcRadius + 18f, 5f, 30f, HealthColor, 1);
+        scopeHealthArc.showLoss = true;
+        breathLabel = ArcLabel(vitals, true);
+        focusLabel = ArcLabel(vitals, false);
     }
 
-    (TextMeshProUGUI, Image) VitalBar(RectTransform parent, float y, Color color)
+    const float ScopeArcRadius = 562f;          // dürbün halkasının hemen dışı
+    static readonly Color BreathColor = new Color(0.55f, 0.85f, 1f);
+    static readonly Color HealthColor = new Color(0.90f, 0.32f, 0.27f);
+
+    static TextMeshProUGUI ArcLabel(RectTransform parent, bool left)
     {
-        TextMeshProUGUI label = UIKit.Text(parent, "", 15f, color, TextAlignmentOptions.MidlineRight, true);
-        label.rectTransform.anchorMin = label.rectTransform.anchorMax = new Vector2(0f, 0f);
-        label.rectTransform.pivot = new Vector2(0f, 0f);
-        label.rectTransform.anchoredPosition = new Vector2(0f, y);
-        label.rectTransform.sizeDelta = new Vector2(190f, 20f);
-        label.outlineWidth = 0.2f;
-        label.outlineColor = new Color32(0, 0, 0, 200);
-
-        Image bg = UIKit.Image(parent, new Color(0f, 0f, 0f, 0.55f), "BarBG");
-        bg.rectTransform.anchorMin = bg.rectTransform.anchorMax = new Vector2(0f, 0f);
-        bg.rectTransform.pivot = new Vector2(0f, 0f);
-        bg.rectTransform.anchoredPosition = new Vector2(200f, y + 6f);
-        bg.rectTransform.sizeDelta = new Vector2(300f, 8f);
-
-        Image fill = UIKit.Image(bg.rectTransform, color, "Fill");
-        fill.rectTransform.anchorMin = new Vector2(0f, 0f);
-        fill.rectTransform.anchorMax = new Vector2(0f, 1f);
-        fill.rectTransform.pivot = new Vector2(0f, 0.5f);
-        fill.rectTransform.sizeDelta = new Vector2(300f, 0f);
-        return (label, fill);
+        TextMeshProUGUI t = UIKit.Text(parent, "", 20f, Color.white, left ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft, true);
+        t.rectTransform.pivot = new Vector2(left ? 1f : 0f, 0.5f);
+        t.rectTransform.anchoredPosition = new Vector2((ScopeArcRadius + 38f) * (left ? -1f : 1f), 0f);
+        t.rectTransform.sizeDelta = new Vector2(220f, 60f);
+        t.outlineWidth = 0.2f;
+        t.outlineColor = new Color32(0, 0, 0, 200);
+        return t;
     }
 
-    /// <summary>Sahnedeki can barını bulur ve eski etiketsiz nefes barını kapatır (bir kez).</summary>
+    /// <summary>Can rengi: azaldıkça koyulaşan kırmızı, tehlikedeyken nabız gibi atar.</summary>
+    public static Color HealthTint(float n)
+    {
+        if (n >= 0.35f) return HealthColor;
+        float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8f);
+        return Color.Lerp(new Color(0.75f, 0.08f, 0.06f), new Color(1f, 0.36f, 0.28f), pulse);
+    }
+
+    /// <summary>Sahnedeki eski düz can, koşu ve nefes barlarını kapatır (bir kez). Can ve güç mini haritanın çevresinde.</summary>
     void HookVitals()
     {
         if (vitalsHooked || !player) return;
         vitalsHooked = true;
-
-        // Sahnedeki tasarım: Canvas/Health/HealthBarBG/<dolgu>
-        GameObject bg = GameObject.Find("HealthBarBG");
-        if (bg && bg.transform.childCount > 0 && bg.transform.GetChild(0).TryGetComponent(out Image fill))
-        {
-            healthFillImage = fill;
-            healthFill = fill.rectTransform;
-            healthBaseColor = fill.color;
-            healthBaseScale = healthFill.localScale;
-            // Sola dayalı kısalsın
-            Vector2 size = healthFill.rect.size;
-            Vector2 oldPivot = healthFill.pivot;
-            healthFill.pivot = new Vector2(0f, oldPivot.y);
-            healthFill.anchoredPosition += new Vector2((0f - oldPivot.x) * size.x * healthBaseScale.x, 0f);
-        }
-        else
-        {
-            // Yedek: sol altta ince can barı
-            RectTransform root = UIKit.Rect("HealthFallback", transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(44f, 44f), new Vector2(320f, 34f));
-            UIKit.Text(root, "CAN", 15f, UIKit.TextDim, TextAlignmentOptions.TopLeft, true).rectTransform.sizeDelta = new Vector2(100f, 18f);
-            Image back = UIKit.Image(root, new Color(0f, 0f, 0f, 0.55f), "BG");
-            back.rectTransform.anchorMin = back.rectTransform.anchorMax = new Vector2(0f, 0f);
-            back.rectTransform.pivot = Vector2.zero;
-            back.rectTransform.sizeDelta = new Vector2(320f, 10f);
-            healthFillImage = UIKit.Image(back.rectTransform, new Color(0.85f, 0.25f, 0.2f), "Fill");
-            healthFill = healthFillImage.rectTransform;
-            healthFill.anchorMin = Vector2.zero;
-            healthFill.anchorMax = new Vector2(0f, 1f);
-            healthFill.pivot = new Vector2(0f, 0.5f);
-            healthFill.sizeDelta = new Vector2(320f, 0f);
-            healthBaseColor = healthFillImage.color;
-            healthBaseScale = Vector3.one;
-        }
-
-        // Dürbün içindeki etiketsiz nefes barı yerine kendi etiketli barımız var
+        GameObject old = GameObject.Find("HealthBarBG");
+        if (old) Hide(old.transform, "Health");
+        if (player.sprintBarBG) Hide(player.sprintBarBG.transform, "Sprint");
+        player.useSprintBar = player.hideBarWhenFull = false;
         if (player.breathBarCG) player.breathBarCG.gameObject.SetActive(false);
         player.breathBar = null;
         player.breathBarCG = null;
+    }
+
+    /// <summary>Barı, simgesiyle birlikte (üst nesnesi beklenen adı taşıyorsa) kapatır.</summary>
+    static void Hide(Transform bar, string group)
+    {
+        Transform parent = bar.parent;
+        (parent && parent.name == group ? parent : bar).gameObject.SetActive(false);
     }
 
     void UpdateVitals(bool cinematic)
     {
         HookVitals();
 
-        if (healthFill && playerHealth)
-        {
-            float n = playerHealth.Normalized;
-            healthFill.localScale = new Vector3(healthBaseScale.x * n, healthBaseScale.y, healthBaseScale.z);
-            Color low = new Color(0.95f, 0.15f, 0.12f, healthBaseColor.a);
-            float pulse = n < 0.35f ? 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8f) : 0f;
-            healthFillImage.color = Color.Lerp(healthBaseColor, low, Mathf.Clamp01((1f - n) * 1.4f) * (0.7f + 0.3f * pulse));
-        }
-
         bool scoped = gun && gun.IsScoped && !cinematic && player;
         scopeVitals.alpha = Mathf.MoveTowards(scopeVitals.alpha, scoped ? 1f : 0f, Time.unscaledDeltaTime * 6f);
         if (!player || !gun) return;
 
-        float breath = player.BreathNormalized;
-        breathFill.rectTransform.sizeDelta = new Vector2(300f * breath, 0f);
-        breathFill.color = player.IsOutOfBreath ? UIKit.Red : new Color(0.55f, 0.85f, 1f);
-        breathLabel.text = player.IsOutOfBreath ? "NEFES  <size=12>NEFESSİZ</size>"
-                         : player.IsHoldingBreath ? "NEFES  <size=12>TUTULUYOR</size>"
-                         : "NEFES  <size=12>[SHIFT] TUT</size>";
+        float dt = Time.unscaledDeltaTime;
+        float health = playerHealth ? playerHealth.Normalized : 1f;
+        scopeHealthArc.Set(health, HealthTint(health), dt);
 
-        float focus = gun.FocusNormalized;
-        focusFill.rectTransform.sizeDelta = new Vector2(300f * focus, 0f);
-        focusFill.color = gun.IsFocusLocked ? new Color(0.6f, 0.5f, 0.3f) : UIKit.Gold;
-        focusLabel.text = gun.IsFocusLocked ? "ODAK  <size=12>DOLUYOR</size>"
-                        : gun.IsFocusing ? "ODAK  <size=12>AĞIR ÇEKİM</size>"
-                        : "ODAK  <size=12>[F] YAVAŞLAT</size>";
+        breathArc.Set(player.BreathNormalized, player.IsOutOfBreath ? UIKit.Red : BreathColor, dt);
+        breathLabel.text = "<color=#8CD9FF>NEFES</color>\n<size=15><color=#D8D8D8>" +
+                           (player.IsOutOfBreath ? "nefessiz" : player.IsHoldingBreath ? "tutuluyor" : "[Shift] tut") + "</color></size>";
+
+        focusArc.Set(gun.FocusNormalized, gun.IsFocusLocked ? new Color(0.6f, 0.5f, 0.3f) : UIKit.Gold, dt);
+        focusLabel.text = "<color=#FFC74D>ODAK</color>\n<size=15><color=#D8D8D8>" +
+                          (gun.IsFocusLocked ? "doluyor" : gun.IsFocusing ? "ağır çekim" : "[F] yavaşlat") + "</color></size>";
     }
 
     void UpdateBallistics(bool cinematic)
@@ -598,7 +582,7 @@ public class GameHUD : MonoBehaviour
                 hipReadout.text = SlotText();
                 return;
             }
-            if (gun.SidearmDrawn)
+            if (gun.SidearmDrawn || gun.HandsFree)
             {
                 hipReadout.text = StanceText(true) + $"<color=#FFFFFF>{gun.ActiveName.ToUpperInvariant()}</color>";
                 return;

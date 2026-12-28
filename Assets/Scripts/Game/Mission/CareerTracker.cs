@@ -27,10 +27,7 @@ public class CareerTracker : MonoBehaviour
     int killXp, headshotXp, distanceXp, vipXp, multiXp;
     int kills, headshots;
     int masteryPoints;
-    /// <summary>Son atışın yapıldığı tüfek ve 3. yuvadaki tüfeğin topladığı ustalık.</summary>
-    ArmoryItem shotRifle;
-    string otherRifle;
-    int otherMastery;
+
     int shots, hits;
     int headshotStreak;
     bool streakAwarded;
@@ -88,7 +85,6 @@ public class CareerTracker : MonoBehaviour
         shots++;
         lastShotScoped = gun && gun.IsScoped;
         lastShotSidearm = gun && gun.SidearmDrawn;
-        if (gun && !lastShotSidearm) shotRifle = Armory.Get(gun.RifleId);
     }
 
     void OnHit(bool enemy)
@@ -134,16 +130,12 @@ public class CareerTracker : MonoBehaviour
         if (k.multiKill == 2) { multiXp += 100; Count("multikill"); }
         else if (k.multiKill > 2) multiXp += 100;
 
-        if (!lastShotSidearm && shotRifle != null && shotRifle.style == WeaponStyle.Crossbow) Count("crossbow_kills");
+        if (!lastShotSidearm && weapon != null && weapon.style == WeaponStyle.Crossbow) Count("crossbow_kills");
         if (player && player.IsProne) Count("prone_kills");
         // Tabanca öldürmeleri dürbünsüz meydan okumasına ve tüfek ustalığına sayılmaz
         if (!lastShotScoped && !lastShotSidearm) Count("noscope_kills");
 
-        if (!lastShotSidearm)
-        {
-            if (shotRifle == null || shotRifle.id == weaponId) masteryPoints += mastery;
-            else { otherRifle = shotRifle.id; otherMastery += mastery; }
-        }
+        if (!lastShotSidearm) masteryPoints += mastery;
 
         if (Career.SubmitRecord("longest_kill", k.distance))
             NoteRecord($"En uzun öldürme: {Mathf.RoundToInt(k.distance)} m");
@@ -210,7 +202,6 @@ public class CareerTracker : MonoBehaviour
         }
 
         // Silah ustalığı
-        if (otherRifle != null) Career.AddMastery(otherRifle, otherMastery);
         int newMastery = Career.AddMastery(weaponId, masteryPoints);
         if (newMastery >= Career.MasteryThresholds.Length && r.masteryBefore < Career.MasteryThresholds.Length) Count("mastery_max");
         r.masteryAfter = newMastery;

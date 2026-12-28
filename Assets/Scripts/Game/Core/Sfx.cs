@@ -4,14 +4,14 @@ using UnityEngine;
 /// <summary>
 /// Ses efektleri. Silah sesleri gerçek CC0 kayıtlardan gelir (Resources/Audio/Weapons, bkz. License.txt);
 /// kaydı olmayan sesler kodla sentezlenir.
-/// Silah sesi, uzak düşman atışı, hitmarker, sürgü, şarjör, alarm sireni, mermi vızıltısı, arayüz sesleri.
+/// Silah sesi, uzak düşman atışı, hitmarker, sürgü, şarjör, alarmlar, mermi vızıltısı, arayüz sesleri.
 /// Kendi ses dosyalarını eklediğinde ilgili alanlara AudioClip vererek değiştirebilirsin.
 /// </summary>
 public static class Sfx
 {
     const int Rate = 44100;
 
-    static AudioClip gunshot, enemyShot, hitmarker, kill, bolt, reload, dryFire, siren, whizz, hurt, uiClick, uiHover, star, impact;
+    static AudioClip gunshot, enemyShot, hitmarker, kill, bolt, reload, dryFire, whizz, hurt, uiClick, uiHover, star, impact;
     static AudioClip suppressed, tagPing, jet, horn, thunder, artillery, generator, crossbow;
     public static AudioClip CrossbowShot => File("CrossbowShot") ?? (crossbow ? crossbow : crossbow = MakeCrossbow());
 
@@ -47,7 +47,19 @@ public static class Sfx
     public static AudioClip CrossbowCock => File("CrossbowCock") ?? (crossbowCock ? crossbowCock : crossbowCock = MakeCrossbowCock());
     public static AudioClip Reload => reload ? reload : reload = MakeClicks("Reload", 1.5f, new[] { 0.05f, 0.12f, 1.05f, 1.15f }, new[] { 0.6f, 0.4f, 1f, 0.7f });
     public static AudioClip DryFire => File("DryFire") ?? (dryFire ? dryFire : dryFire = MakeClicks("DryFire", 0.15f, new[] { 0f }, new[] { 0.7f }));
-    public static AudioClip Siren => siren ? siren : siren = MakeSiren();
+
+    // Alarmlar: Resources/Audio/Alarms/<Ad>/ içinden rastgele biri. Beğenilmeyen dosya klasörden silinebilir.
+    /// <summary>Düşman alarmı: düdük, korna ya da demire vurma.</summary>
+    public static AudioClip EnemyAlert => Pick("Audio/Alarms/EnemyAlert");
+    /// <summary>Hava saldırısı: uzaktan, elle çevrilen siren.</summary>
+    public static AudioClip AirRaid => Pick("Audio/Alarms/AirRaid");
+    /// <summary>Oyuncu bombalanacak alanın içinde: telsiz bipleri.</summary>
+    public static AudioClip DangerZone => Pick("Audio/Alarms/DangerZone");
+    /// <summary>Hayatta kalma: yeni dalga (savaş borusu).</summary>
+    public static AudioClip WaveHorn => Pick("Audio/Alarms/Wave");
+    /// <summary>Hayatta kalma: düşman mevziye sızdı.</summary>
+    public static AudioClip Breach => Pick("Audio/Alarms/Breach");
+
     public static AudioClip Whizz => whizz ? whizz : whizz = MakeWhizz();
     public static AudioClip Hurt => hurt ? hurt : hurt = MakeThud("Hurt", 85f, 0.35f);
     public static AudioClip Impact => impact ? impact : impact = MakeThud("Impact", 140f, 0.25f);
@@ -66,11 +78,14 @@ public static class Sfx
         new System.Collections.Generic.Dictionary<string, int>();
 
     /// <summary>Resources/Audio/Weapons/&lt;key&gt;/ içinden rastgele (art arda aynısı gelmeyen) bir kayıt; yoksa null.</summary>
-    static AudioClip File(string key)
+    static AudioClip File(string key) => Pick("Audio/Weapons/" + key);
+
+    /// <summary>Resources altındaki bir klasörden rastgele (art arda aynısı gelmeyen) bir kayıt; yoksa null.</summary>
+    static AudioClip Pick(string key)
     {
         if (!fileClips.TryGetValue(key, out AudioClip[] clips))
         {
-            clips = Resources.LoadAll<AudioClip>("Audio/Weapons/" + key);
+            clips = Resources.LoadAll<AudioClip>(key);
             fileClips[key] = clips;
         }
         if (clips.Length == 0) return null;
@@ -480,24 +495,6 @@ public static class Sfx
             d[i] = s;
         }
         return Create(name, d);
-    }
-
-    static AudioClip MakeSiren()
-    {
-        int n = (int)(Rate * 2.4f);
-        var d = new float[n];
-        float phase = 0f;
-        for (int i = 0; i < n; i++)
-        {
-            float t = i / (float)Rate;
-            float lfo = Mathf.PingPong(t * 0.85f, 1f);
-            float f = Mathf.Lerp(560f, 980f, lfo);
-            phase += 2f * Mathf.PI * f / Rate;
-            float s = Mathf.Sin(phase) + Mathf.Sin(phase * 2f) * 0.3f + Mathf.Sin(phase * 3f) * 0.15f;
-            float env = Mathf.Clamp01(t / 0.1f) * Mathf.Clamp01((2.4f - t) / 0.3f);
-            d[i] = s * env * 0.6f;
-        }
-        return Create("Siren", d);
     }
 
     static AudioClip MakeWhizz()

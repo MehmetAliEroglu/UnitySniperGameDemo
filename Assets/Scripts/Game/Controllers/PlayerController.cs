@@ -217,6 +217,18 @@ public class FixedControllerPro : MonoBehaviour
     /// <summary>Yere inince tetiklenir, parametre: iniş hızı (pozitif m/s).</summary>
     public event Action<float> OnLanded;
 
+    /// <summary>Kamera ve silah tutucusu bu karedeki son yerine konunca (silah buna göre çizilir).</summary>
+    public event Action WeaponPosed;
+
+    float walkLoad = 1f, sprintLoad = 1f;
+    /// <summary>Eldekinin ağırlığına göre yürüme ve koşma hızı çarpanları (silah bildirir).</summary>
+    public void SetLoad(float walk, float sprint) { walkLoad = walk; sprintLoad = sprint; }
+
+    /// <summary>Koşu gücü 0-1 (HUD).</summary>
+    public float StaminaNormalized => unlimitedSprint ? 1f : sprintRemaining / Mathf.Max(0.01f, sprintDuration);
+    /// <summary>Güç bitti, toparlanıyor.</summary>
+    public bool IsWinded => isSprintCooldown;
+
     // ---------- Public state ----------
     public bool IsGrounded => isGrounded;
     public bool IsSprinting => isSprinting;
@@ -332,6 +344,7 @@ public class FixedControllerPro : MonoBehaviour
     Vector2 weaponSwayRot;
     Vector3 weaponSwayPos;
     Vector3 weaponPoseRot, weaponPosePos;
+    float strafeRoll;
     Vector3 currentRecoilRotation, targetRecoilRotation;
     float kickback, kickbackTarget;
 
@@ -478,6 +491,7 @@ public class FixedControllerPro : MonoBehaviour
         UpdateCameraTransform(dtU);
         UpdateFOV(dtU);
         UpdateWeaponMotion();
+        WeaponPosed?.Invoke();
     }
     #endregion
 
@@ -697,10 +711,10 @@ public class FixedControllerPro : MonoBehaviour
     #region Movement
     float CurrentMoveSpeed()
     {
-        float speed = walkSpeed;
-        if (isSprinting) speed = sprintSpeed;
-        if (isCrouched) speed = walkSpeed * speedReduction;
-        if (isProne) speed = walkSpeed * proneSpeedMultiplier;
+        float walk = walkSpeed * walkLoad, speed = walk;
+        if (isSprinting) speed = sprintSpeed * sprintLoad;
+        if (isCrouched) speed = walk * speedReduction;
+        if (isProne) speed = walk * proneSpeedMultiplier;
         if (isAiming) speed *= aimSpeedMultiplier;
         return speed;
     }
@@ -924,7 +938,7 @@ public class FixedControllerPro : MonoBehaviour
     {
         if (isSprinting && !unlimitedSprint)
         {
-            sprintRemaining -= Time.deltaTime;
+            sprintRemaining -= Time.deltaTime / Mathf.Max(0.5f, sprintLoad);   // ağır silah daha çabuk yorar
             if (sprintRemaining <= 0f)
             {
                 sprintRemaining = 0f;
@@ -1136,7 +1150,7 @@ public class FixedControllerPro : MonoBehaviour
         weaponPosePos = Vector3.Lerp(weaponPosePos, posePosTarget, pk);
 
         // Yana yürürken silah yatışı
-        float strafeRoll = -inputH * 2.5f * (isAiming ? 0.2f : 1f);
+        strafeRoll = Mathf.Lerp(strafeRoll, -inputH * 2.5f * (isAiming ? 0.2f : 1f), pk);
 
         weapon.localPosition = weaponOriginalPos + weaponSwayPos + bobPos + weaponPosePos + new Vector3(0f, 0f, -kickback);
         weapon.localRotation = weaponOriginalRot

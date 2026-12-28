@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>Harita simgeleri: hepsi kodla çizilir, dosya gerekmez.</summary>
 public static class MapIcons
 {
-    static Sprite disc, ring, arrow, cone, jet, nest, flag, diamond, crate;
+    static Sprite disc, ring, arrow, cone, jet, nest, flag, diamond, crate, cross, bolt;
 
     public static Sprite Disc => disc ? disc : disc = Make(256, (x, y) => x * x + y * y < 0.98f ? 1f : 0f);
     public static Sprite Ring => ring ? ring : ring = Make(256, (x, y) => { float r = x * x + y * y; return r < 0.98f && r > 0.90f ? 1f : 0f; });
@@ -18,6 +18,10 @@ public static class MapIcons
     public static Sprite Diamond => diamond ? diamond : diamond = Shape(48, 0f, 0.95f, 0.8f, 0f, 0f, -0.95f, -0.8f, 0f);
     /// <summary>Atış yeri: tepe üstünde nişangâh.</summary>
     public static Sprite Nest => nest ? nest : nest = Shape(48, 0f, 0.85f, 0.92f, -0.72f, 0.42f, -0.72f, 0f, 0.05f, -0.42f, -0.72f, -0.92f, -0.72f);
+    /// <summary>Can simgesi (artı) ve koşu gücü simgesi (şimşek).</summary>
+    public static Sprite Cross => cross ? cross : cross = Make(48, (x, y) =>
+        Mathf.Max(Mathf.Abs(x), Mathf.Abs(y)) < 0.9f && Mathf.Min(Mathf.Abs(x), Mathf.Abs(y)) < 0.32f ? 1f : 0f);
+    public static Sprite Bolt => bolt ? bolt : bolt = Shape(48, 0.25f, 0.95f, -0.62f, -0.12f, -0.08f, -0.12f, -0.25f, -0.95f, 0.62f, 0.18f, 0.08f, 0.18f);
     public static Sprite Crate => crate ? crate : crate = Make(48, (x, y) =>
         Mathf.Abs(x) < 0.85f && Mathf.Abs(y) < 0.6f && !(Mathf.Abs(y) < 0.1f) && !(Mathf.Abs(x) < 0.09f) ? 1f : 0f);
     public static Sprite Flag => flag ? flag : flag = Shape(64, -0.55f, -0.95f, -0.38f, -0.95f, -0.38f, -0.02f, 0.75f, 0.42f, -0.38f, 0.92f, -0.55f, 0.92f);

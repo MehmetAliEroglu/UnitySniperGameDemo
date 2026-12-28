@@ -60,6 +60,9 @@ public static class LevelDirector
         RepaintOldTrees();
         GameTime.SetPaused(false);
 
+        // Müzik, ortam sesi, rüzgâr gibi yöneticiler oluşturulmadan ÖNCE: sonra çağrılırsa onları da kapatır.
+        if (info.theme != WorldTheme.Training) DisableHandmadeContent(scene);
+
         FixedControllerPro player = Object.FindAnyObjectByType<FixedControllerPro>();
         GameSettings.ApplyTo(player);
         // Cephanelik donanımı ve yetenekler
@@ -105,8 +108,6 @@ public static class LevelDirector
             ConfigureObjectives(mission, info, null, null);
             return;
         }
-
-        DisableHandmadeContent(scene);
 
         var root = new GameObject("World_" + info.theme);
         if (root.scene != scene) SceneManager.MoveGameObjectToScene(root, scene);

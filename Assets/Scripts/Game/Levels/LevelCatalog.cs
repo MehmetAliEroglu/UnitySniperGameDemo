@@ -79,7 +79,7 @@ public static class LevelCatalog
             id = "level_1", title = "İlk Işık", worldName = "Eğitim Sahası", theme = WorldTheme.Training, seed = 1,
             tagline = "Temel eğitim. Nişan al, nefesini tut, tetiği yavaşça çek.",
             briefing = "Düşman devriyeleri bölgeyi tuttu. Tüm düşmanları etkisiz hale getir. Seni fark ederlerse önce uyarı ateşi açar, sonra yaklaşırlar.\n" +
-                       "Sağ tık: dürbün   Tekerlek: yakınlaştırma   Q/E: sıfırlama   Shift: nefes tut   F: odaklan   R: şarjör   1/2/3 veya tekerlek: silah değiştir   B: mermi kamerası\n" +
+                       "Sağ tık: dürbün   Tekerlek: yakınlaştırma   Q/E: sıfırlama   Shift: nefes tut   F: odaklan   R: şarjör   1 tüfek, 2 tabanca, 3 boş el (hızlı koşu) ya da tekerlek   B: mermi kamerası\n" +
                        "T: işaretle. Mermi uzakta düşer, rüzgârla sürüklenir. Gürültü olaylarında (SES MASKESİ) ateş edersen duyulmazsın.",
             eliminateAll = true, bonusHeadshots = 3, bonusTimeLimit = 180f,
             enemyAccuracy = 0.4f, enemyWarningShots = 3, pressure = 0.5f, enemyGrenades = false,

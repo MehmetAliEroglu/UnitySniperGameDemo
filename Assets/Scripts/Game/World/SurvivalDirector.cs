@@ -162,7 +162,7 @@ public class SurvivalDirector : MonoBehaviour
         string extra = (snipers > 0 ? $"  ·  {snipers} keskin nişancı" : "") + (raid ? "  ·  ASKER KAMYONU" : "") +
                        (armoredChance > 0f ? "  ·  zırhlılar" : "");
         MissionUI.Announce($"<color=#FF5A4D>DALGA {n}</color>\n<size=22>{dirs} yönünden geliyorlar{extra}</size>");
-        Sfx.Play2D(Sfx.Siren, 0.25f);
+        Sfx.Play2D(Sfx.WaveHorn, 0.5f);
     }
 
     void EndWave()
@@ -246,7 +246,7 @@ public class SurvivalDirector : MonoBehaviour
             alive.RemoveAt(i);
             Destroy(s.gameObject);
             Breaches++;
-            Sfx.Play2D(Sfx.Siren, 0.45f);
+            Sfx.Play2D(Sfx.Breach, 0.5f);
             if (Breaches >= MaxBreaches)
             {
                 MissionUI.Announce("<color=#FF5A4D>MEVZİ DÜŞTÜ</color>");

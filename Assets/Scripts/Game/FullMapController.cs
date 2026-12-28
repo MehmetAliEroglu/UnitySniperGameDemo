@@ -40,6 +40,8 @@ public class FullMapController : MonoBehaviour
     RectTransform miniMap;
     Marks miniMarks;
     readonly RectTransform[] winds = new RectTransform[4];
+    ArcBar healthArc, staminaArc;       // haritanın solunda can, sağında koşu gücü
+    PlayerHealth health;
     CanvasGroup alert;
     TextMeshProUGUI alertText;
 
@@ -51,7 +53,9 @@ public class FullMapController : MonoBehaviour
     TextMeshProUGUI status, position;
     readonly List<(RectTransform rt, Vector2 at)> labels = new List<(RectTransform, Vector2)>();
     readonly List<(RectTransform rt, bool vertical, float at)> grid = new List<(RectTransform, bool, float)>();
-    bool open;
+    bool open, rightPressed;
+    /// <summary>Haritanın kapandığı kare: aynı Esc duraklatma menüsünü de açmasın.</summary>
+    public static int ClosedFrame { get; private set; } = -1;
     GameObject miniHost;
     float zoom = 1f;
     Vector2 pan, lastMouse;
@@ -190,7 +194,7 @@ public class FullMapController : MonoBehaviour
         mini = host.AddComponent<CanvasGroup>();
         mini.blocksRaycasts = mini.interactable = false;
 
-        RectTransform root = UIKit.Rect("MiniMap", host.transform, Vector2.zero, Vector2.zero, new Vector2(34f, 34f), Vector2.one * (MiniSize + 18f));
+        RectTransform root = UIKit.Rect("MiniMap", host.transform, Vector2.zero, Vector2.zero, new Vector2(44f, 46f), Vector2.one * (MiniSize + 18f));
         Icon(root, MapIcons.Disc, new Color(Soot.r, Soot.g, Soot.b, 0.85f), MiniSize + 18f, "Back");
 
         Image window = Icon(root, MapIcons.Disc, PaperTone, MiniSize, "Window");
@@ -212,8 +216,15 @@ public class FullMapController : MonoBehaviour
             winds[i] = chip.rectTransform;
         }
 
+        const float arc = MiniSize * 0.5f + 26f;
+        healthArc = ArcBar.Create(root, "Health", true, arc, 10f, 58f, UIKit.Red);
+        healthArc.showLoss = true;
+        staminaArc = ArcBar.Create(root, "Stamina", false, arc, 10f, 58f, Bone);
+        Icon(root, MapIcons.Cross, new Color(1f, 0.45f, 0.4f), 17f, "HealthIcon").rectTransform.anchoredPosition = healthArc.PointAt(-0.09f, arc);
+        Icon(root, MapIcons.Bolt, Bone, 20f, "StaminaIcon").rectTransform.anchoredPosition = staminaArc.PointAt(-0.09f, arc);
+
         // Hava saldırısı uyarısı: haritanın hemen üstünde
-        RectTransform a = UIKit.Rect("Alert", host.transform, Vector2.zero, Vector2.zero, new Vector2(34f, MiniSize + 72f), new Vector2(MiniSize + 18f, 40f));
+        RectTransform a = UIKit.Rect("Alert", host.transform, Vector2.zero, Vector2.zero, new Vector2(44f, MiniSize + 88f), new Vector2(MiniSize + 18f, 40f));
         var back = a.gameObject.AddComponent<Image>();
         back.color = new Color(0.62f, 0.09f, 0.07f, 0.92f);
         back.raycastTarget = false;
@@ -270,7 +281,7 @@ public class FullMapController : MonoBehaviour
             Row(MapIcons.Jet, Bone, "Savaş uçağı");
             Row(MapIcons.Disc, new Color(Danger.r, Danger.g, Danger.b, 0.6f), "Bombalanacak alan");
         }
-        Line(side, "Tekerlek: yakınlaştır\nSürükle: kaydır\nM: kapat", 22f, new Color(0.72f, 0.70f, 0.63f), MapSize - 100f, 100f, false);
+        Line(side, "Tekerlek: yakınlaştır\nSürükle: kaydır\nM, Esc, sağ tık: kapat", 22f, new Color(0.72f, 0.70f, 0.63f), MapSize - 100f, 100f, false);
         full.SetActive(false);
     }
 
@@ -335,7 +346,11 @@ public class FullMapController : MonoBehaviour
 
     void Update()
     {
-        if (Input.GetKeyDown(KeyCode.M))
+        if (open && Input.GetMouseButtonDown(1)) rightPressed = true;
+        // Sağ tuş bırakılınca kapanır: basılınca kapansa oyuna nişan alarak dönülürdü
+        bool back = open && (Input.GetKeyDown(KeyCode.Escape) || (rightPressed && Input.GetMouseButtonUp(1)));
+        if (back) Toggle(false);
+        else if (Input.GetKeyDown(KeyCode.M))
         {
             if (open) Toggle(false);
             else if (!GameTime.Paused && (!mission || mission.IsPlaying)) Toggle(true);
@@ -373,6 +388,8 @@ public class FullMapController : MonoBehaviour
         mini.alpha = Mathf.MoveTowards(mini.alpha, visible ? 1f : 0f, Time.unscaledDeltaTime * 7f);
         if (mini.alpha <= 0f) return;
 
+        Vitals();
+
         // Harita döner, oyuncu hep yukarı bakar
         float yaw = Yaw, scale = MiniSize * 0.5f / MiniRange;
         Vector3 me = playerTransform.position;
@@ -399,6 +416,16 @@ public class FullMapController : MonoBehaviour
         }
         miniMarks.End();
         Alert();
+    }
+
+    void Vitals()
+    {
+        float dt = Time.unscaledDeltaTime;
+        if (!health && playerTransform) health = playerTransform.GetComponentInParent<PlayerHealth>();
+        if (health) healthArc.Set(health.Normalized, GameHUD.HealthTint(health.Normalized), dt);
+        if (!playerController) return;
+        float s = playerController.StaminaNormalized;
+        staminaArc.Set(s, playerController.IsWinded ? UIKit.Red : Color.Lerp(new Color(1f, 0.62f, 0.25f), Bone, s * 2f), dt);
     }
 
     void Alert()
@@ -445,6 +472,8 @@ public class FullMapController : MonoBehaviour
     {
         if (open == value) return;
         open = value;
+        rightPressed = false;
+        if (!value) ClosedFrame = Time.frameCount;
         if (full) full.SetActive(value);
         if (mini) mini.alpha = 0f;
         if (!value) return;
