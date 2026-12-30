@@ -44,7 +44,7 @@ public class FrontierDirector : MonoBehaviour
         {
             if (visited.Contains(p) || FlatSqr(p.center, pos) > (p.radius + 45f) * (p.radius + 45f)) continue;
             visited.Add(p);
-            MissionUI.Announce($"<color=#E8D9B0>{p.name.ToUpperInvariant()}</color>");
+            MissionUI.Announce($"<color=#E8D9B0>{p.name.Upper()}</color>");
             break;
         }
 

@@ -14,7 +14,7 @@ public class WeaponBolt : MonoBehaviour
     // Ses kaydındaki vuruşlara göre evreler (sn)
     const float LiftEnd = 0.08f, BackEnd = 0.2f, ForwardStart = 0.3f, ForwardEnd = 0.42f, LockEnd = 0.5f;
     public const float LiftAngle = 55f;
-    const float TravelLength = 0.095f, BlowbackTravel = 0.045f, BlowbackTime = 0.11f;
+    const float TravelLength = 0.095f, StraightTravel = 0.045f, BlowbackTravel = 0.045f, BlowbackTime = 0.11f;
 
     Transform bolt;            // döner ve kayar (ölçeksiz)
     Vector3 restPosition, slide;
@@ -27,7 +27,10 @@ public class WeaponBolt : MonoBehaviour
     public bool IsCycling => time >= 0f;
     /// <summary>Çevrimin neresinde (sn, ses hızıyla); el sürgüyü buna göre tutar.</summary>
     public float Clock => time;
-    public float Travel => TravelLength;
+    public float Travel => straight ? StraightTravel : TravelLength;
+    /// <summary>Düz çekilen kurma kolu: kalkmaz, yalnızca geri kayar (Arsenal modelleri).</summary>
+    public bool Straight => straight;
+    bool straight;
     /// <summary>Kapalıyken kolun ucu (dünya konumu); el buraya gider.</summary>
     public Vector3 Knob { get; private set; }
 
@@ -52,6 +55,21 @@ public class WeaponBolt : MonoBehaviour
             return b;
         }
         return null;
+    }
+
+    /// <summary>Sürgüsü ayrı parça olan modeller için: parçanın kendisi yuvasında ileri geri kayar.</summary>
+    public static WeaponBolt CreateStraight(Transform gun, ArsenalRig rig)
+    {
+        var b = gun.gameObject.AddComponent<WeaponBolt>();
+        b.straight = true;
+        b.bolt = rig.bolt;
+        b.restPosition = rig.bolt.localPosition;
+        b.restRotation = rig.bolt.localRotation;
+        b.axis = Vector3.forward;
+        b.slide = rig.bolt.parent.InverseTransformVector(rig.transform.TransformVector(Vector3.back));
+        Bounds part = rig.PartBounds(rig.bolt);
+        b.Knob = rig.transform.TransformPoint(new Vector3(part.max.x - 0.004f, part.center.y, part.center.z));
+        return b;
     }
 
     /// <summary>Atıştan sonra: kol kalkar, sürgü geri-ileri gider, kilitlenir. opened: boş kovanın çıkacağı an.</summary>
@@ -85,9 +103,9 @@ public class WeaponBolt : MonoBehaviour
             return;
         }
 
-        Lift = LiftAt(time);
+        Lift = straight ? 0f : LiftAt(time);
         Openness = OpennessAt(time);
-        Pose(Lift * LiftAngle, Openness * TravelLength);
+        Pose(Lift * LiftAngle, Openness * Travel);
         if (onOpen != null && time >= BackEnd - 0.02f)
         {
             Action opened = onOpen;

@@ -55,6 +55,10 @@ public partial class SoldierBrain
     bool assault;
     Vector3 assaultTarget;
 
+    /// <summary>Siperin arkasında saklanıyor (animasyon seçimi için).</summary>
+    public bool IsInCoverPose => tactic == Tactic.Hide;
+    /// <summary>Siperden çıkıp nişan alıyor / ateş ediyor (animasyon seçimi için).</summary>
+    public bool IsPeeking => tactic == Tactic.Peek;
     /// <summary>Hücum eden asker mi (hayatta kalma)?</summary>
     public bool IsAssaulting => assault;
 

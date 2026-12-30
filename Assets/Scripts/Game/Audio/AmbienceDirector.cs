@@ -43,6 +43,7 @@ public class AmbienceDirector : MonoBehaviour
                 AddShot(AmbienceSynth.Crow, 10f, 22f, 0.55f);
                 break;
             case WorldTheme.Frontier:
+            case WorldTheme.SilentValley:
                 AddShot(AmbienceSynth.Crow, 16f, 34f, 0.4f);
                 AddShot(AmbienceSynth.Bird, 9f, 22f, 0.3f);
                 break;

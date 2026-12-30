@@ -115,11 +115,11 @@ public static class LevelDirector
         WorldBuilder.ApplyAtmosphere(info.theme);
 
         if (gun && layout.style.uniform.a > 0f) gun.SleeveColor = layout.style.uniform;   // eller o bölgenin üniformasıyla
-        if (player && info.openWorld) player.SetBody(1.8f, 0.3f, 1.65f, 0.45f);   // kapı, kule ve yuvalara sığsın
+        if (player && (info.openWorld || info.theme == WorldTheme.SilentValley)) player.SetBody(1.8f, 0.3f, 1.65f, 0.45f);   // kapı, kule ve yuvalara sığsın
         if (player) player.Teleport(layout.playerSpawn, layout.playerYaw);
+        if (info.alarmRadius > 0f) GameEvents.AlarmRadius = info.alarmRadius;   // alarmı yalnızca o bölge duyar
         if (info.openWorld)
         {
-            GameEvents.AlarmRadius = 140f;      // alarmı yalnızca o bölge duyar
             FrontierDirector.Create(FrontierBuilder.Current, root.transform);
             FrontierAirRaid.Create(FrontierBuilder.Current, root.transform);
             if (player && player.playerCamera)

@@ -72,6 +72,9 @@ public static class UIKit
         return img;
     }
 
+    /// <summary>Türkçe büyük harf: i→İ, ı→I (bilgisayarın dilinden bağımsız).</summary>
+    public static string Upper(this string s) => s.Replace('i', 'İ').Replace('ı', 'I').ToUpperInvariant();
+
     public static TextMeshProUGUI Text(Transform parent, string text, float size, Color color,
                                        TextAlignmentOptions align = TextAlignmentOptions.TopLeft, bool bold = false)
     {
@@ -166,6 +169,7 @@ public static class UIKit
         title.rectTransform.offsetMin = title.rectTransform.offsetMax = Vector2.zero;
 
         TextMeshProUGUI valueText = Text(row, format(value), 22f, Gold, TextAlignmentOptions.Right, true);
+        valueText.textWrappingMode = TextWrappingModes.NoWrap;
         valueText.rectTransform.anchorMin = new Vector2(0.86f, 0f);
         valueText.rectTransform.anchorMax = new Vector2(1f, 1f);
         valueText.rectTransform.offsetMin = valueText.rectTransform.offsetMax = Vector2.zero;

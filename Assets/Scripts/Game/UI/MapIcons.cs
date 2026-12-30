@@ -19,6 +19,9 @@ public static class MapIcons
     /// <summary>Atış yeri: tepe üstünde nişangâh.</summary>
     public static Sprite Nest => nest ? nest : nest = Shape(48, 0f, 0.85f, 0.92f, -0.72f, 0.42f, -0.72f, 0f, 0.05f, -0.42f, -0.72f, -0.92f, -0.72f);
     /// <summary>Can simgesi (artı) ve koşu gücü simgesi (şimşek).</summary>
+    /// <summary>Hedef: halka ve ortasında nokta.</summary>
+    public static Sprite Target => target ? target : target = Make(64, (x, y) => { float r = x * x + y * y; return r < 0.94f && r > 0.5f || r < 0.09f ? 1f : 0f; });
+    static Sprite target;
     public static Sprite Cross => cross ? cross : cross = Make(48, (x, y) =>
         Mathf.Max(Mathf.Abs(x), Mathf.Abs(y)) < 0.9f && Mathf.Min(Mathf.Abs(x), Mathf.Abs(y)) < 0.32f ? 1f : 0f);
     public static Sprite Bolt => bolt ? bolt : bolt = Shape(48, 0.25f, 0.95f, -0.62f, -0.12f, -0.08f, -0.12f, -0.25f, -0.95f, 0.62f, 0.18f, 0.08f, 0.18f);

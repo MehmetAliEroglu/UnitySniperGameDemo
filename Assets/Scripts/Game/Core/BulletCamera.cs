@@ -265,7 +265,7 @@ public class BulletCamera : MonoBehaviour
     {
         if (GameTime.Paused) return;
 
-        if (Input.GetKeyDown(toggleKey) && !IsActive)
+        if ((Input.GetKeyDown(toggleKey) || (Pad.Left && !Pad.Aim)) && !IsActive)
         {
             mode = (Mode)(((int)mode + 1) % 3);
             message = mode switch
@@ -298,7 +298,7 @@ public class BulletCamera : MonoBehaviour
         else if (state == State.Impact) UpdateImpact(dt);
     }
 
-    bool SkipPressed => elapsed > 0.25f && (Input.GetKeyDown(skipKey) || Input.GetMouseButtonDown(0));
+    bool SkipPressed => elapsed > 0.25f && (Input.GetKeyDown(skipKey) || Input.GetMouseButtonDown(0) || Pad.Jump || Pad.Fire);
 
     void UpdateFlight(float dt)
     {

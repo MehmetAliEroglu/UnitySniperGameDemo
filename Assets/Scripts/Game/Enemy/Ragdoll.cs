@@ -312,6 +312,8 @@ public class Ragdoll : MonoBehaviour, IDeathReaction
     void DropWeapon(Vector3 dir)
     {
         if (!weapon) return;
+        var visual = weapon.GetComponentInParent<KuzgunVisual>();
+        if (visual) visual.ReleaseWeapon();
         weapon.SetParent(transform.parent, true);
         var col = weapon.gameObject.AddComponent<BoxCollider>();
         col.size = new Vector3(0.08f, 0.12f, 0.9f);

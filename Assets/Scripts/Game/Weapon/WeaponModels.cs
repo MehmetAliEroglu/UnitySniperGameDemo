@@ -35,6 +35,8 @@ public class WeaponModels
     const float SuppressorLength = 0.2f;
 
     public Transform Root { get; private set; }
+    /// <summary>Hareketli parçalı yeni model (Arsenal); öteki silahlarda null.</summary>
+    public ArsenalRig Rig { get; private set; }
     /// <summary>Dürbünde gizlenecek çizimler (kapalı parçalar dahil; eski M40 dahil değil).</summary>
     public Renderer[] Renderers => Root.GetComponentsInChildren<Renderer>(true);
     public Vector3 Muzzle => Root.TransformPoint(muzzleLocal);
@@ -47,14 +49,25 @@ public class WeaponModels
 
     public static WeaponModels Attach(Transform gun, string weaponId)
     {
-        if (weaponId == null || !specs.TryGetValue(weaponId, out Spec spec)) return null;
-        GameObject prefab = spec.pack == null ? ModelLibrary.Load("Weapons/" + spec.model) : null;
-        Transform packed = spec.pack != null ? GunModels.Create(spec.pack, spec.length, gun.gameObject.layer) : null;   // kökü namlu ucunda
-        if (!prefab && !packed) return null;
+        if (weaponId == null) return null;
+        ArsenalRig rig = null;
+        GameObject prefab = null;
+        Transform packed = null;
+        if (specs.TryGetValue(weaponId, out Spec spec))
+        {
+            if (spec.pack == null) prefab = ModelLibrary.Load("Weapons/" + spec.model);
+            else packed = GunModels.Create(spec.pack, spec.length, gun.gameObject.layer);   // kökü namlu ucunda
+        }
+        else if (rig = ArsenalRig.Load(Armory.Get(weaponId), null))
+        {
+            Vector3 muzzle = rig.exit.localPosition, port = rig.PartBounds(rig.bolt).center;
+            spec = new Spec { muzzle = muzzle, sight = rig.eye.localPosition, port = port + new Vector3(0.028f, 0f, 0.06f), canZ = muzzle.z - 0.05f, canWidth = 1.25f };
+        }
+        if (!prefab && !packed && !rig) return null;
 
         foreach (Renderer r in gun.GetComponentsInChildren<Renderer>()) r.enabled = false;   // taşıyıcıda çizim varsa kapat
 
-        var w = new WeaponModels { spec = spec, muzzleLocal = spec.muzzle };
+        var w = new WeaponModels { spec = spec, muzzleLocal = spec.muzzle, Rig = rig };
         w.Root = new GameObject("Model_" + weaponId).transform;
         w.Root.SetParent(gun, false);
         w.Root.localPosition = new Vector3(-0.009f, 0f, 0f);   // M40'ın namlu ekseni
@@ -62,7 +75,8 @@ public class WeaponModels
         Vector3 s = gun.lossyScale;
         w.Root.localScale = new Vector3(1f / Mathf.Max(0.0001f, s.x), 1f / Mathf.Max(0.0001f, s.y), 1f / Mathf.Max(0.0001f, s.z));
 
-        Transform m = packed ? packed : Object.Instantiate(prefab, w.Root).transform;
+        if (rig) rig.transform.SetParent(w.Root, false);
+        Transform m = rig ? rig.transform : packed ? packed : Object.Instantiate(prefab, w.Root).transform;
         if (packed)
         {
             packed.SetParent(w.Root, false);

@@ -201,7 +201,7 @@ public class SurvivalDirector : MonoBehaviour
             yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg,
             route = new[] { position }
         };
-        SoldierBrain s = SoldierFactory.Create(spawn, style, root, sightRange, false);
+        SoldierBrain s = SoldierFactory.Create(spawn, style, root, sightRange, false, armored);
         if (!s) return;
         if (s.TryGetComponent(out EnemyHealth eh)) eh.destroyDelay = 40f;   // cesetler birikmesin
         if (armored)

@@ -83,10 +83,11 @@ public partial class SniperGunNew
             }
         }
         SetupEjectionPort();
-        if (wantSuppressor && style != WeaponStyle.Crossbow) AttachSuppressor();
+        if (wantSuppressor && style != WeaponStyle.Crossbow && !IntegralSuppressor) AttachSuppressor();
         ammoInMag = magazineSize;
 
-        if (hasGunFrame && style != WeaponStyle.Crossbow) bolt = WeaponBolt.Create(transform, gunFrame);
+        if (model != null && model.Rig) bolt = WeaponBolt.CreateStraight(transform, model.Rig);
+        else if (hasGunFrame && style != WeaponStyle.Crossbow) bolt = WeaponBolt.Create(transform, gunFrame);
 
         var shown = new List<Renderer>(GetComponentsInChildren<Renderer>(true));
         BuildMuzzleFlash();   // listeden sonra: alevi dürbün gizleme döngüsü açıp kapatmasın
@@ -99,10 +100,10 @@ public partial class SniperGunNew
             else if (hasCamo) ModelLibrary.Tint(model.Root.gameObject, weaponTint * CamoBoost, "");
 
             // Silahı tutan eller (ustalık kaplamasından sonra eklenir, boyanmasın)
-            hands = WeaponHands.Attach(model.Root, transform.parent, RifleId, SleeveColor);
+            hands = WeaponHands.Attach(model.Root, transform.parent, RifleId, SleeveColor, model.Rig);
             if (hands != null)
             {
-                if (bolt) hands.SetBolt(model.Root.InverseTransformPoint(bolt.Knob));
+                if (bolt) hands.SetBolt(model.Root.InverseTransformPoint(bolt.Knob), bolt.Straight);
                 shown.AddRange(hands.Renderers);
             }
         }
@@ -134,6 +135,7 @@ public partial class SniperGunNew
     {
         nextFireTime = Mathf.Max(nextFireTime, Time.time + SwitchTime);
         if (ammoInMag == 0) autoReloadTimer = SwitchTime + 0.1f;
+        if (model != null && model.Rig) Sfx.Play2D(model.Rig.equip, 0.45f);
     }
 
     /// <summary>Tuşlar ve tekerlek (yalnızca nişan almıyorken).</summary>
@@ -144,6 +146,8 @@ public partial class SniperGunNew
             if (Input.GetKeyDown(rifleKey)) SelectSlot(1);
             else if (Input.GetKeyDown(sidearmKey)) SelectSlot(2);
             else if (Input.GetKeyDown(handsKey)) SelectSlot(3);
+            else if (Pad.SwitchWeapon) SelectSlot(ActiveSlot == 1 && sidearm ? 2 : 1);
+            else if (Pad.Holster) SelectSlot(ActiveSlot == 3 ? 1 : 3);
             else if (!Input.GetMouseButton(1) && !isScoped) ScrollSlots(Input.mouseScrollDelta.y);
         }
         if (handsBlend >= 1f) switchBlend = sidearmWanted ? 1f : 0f;     // ikisi de görünmüyor: doğrudan istenen silah kalkar

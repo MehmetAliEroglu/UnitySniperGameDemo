@@ -504,18 +504,25 @@ public class FixedControllerPro : MonoBehaviour
         if (!playerCanMove || isControllingBullet)
         {
             inputH = inputV = 0f;
-            wantSprint = false;
+            wantSprint = padSprint = false;
             return;
         }
 
-        inputH = Input.GetAxisRaw("Horizontal");
-        inputV = Input.GetAxisRaw("Vertical");
+        Vector2 move = Pad.Active ? Pad.Move : new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+        inputH = move.x;
+        inputV = move.y;
 
-        wantSprint = enableSprint && Input.GetKey(sprintKey) && !isAiming && !isCrouched && !isProne && inputV > 0.1f
+        // Kolda sol çubuğa bir kez basmak yeter: çubuk bırakılana ya da nişan alınana kadar koşar
+        if (Pad.Sprint) padSprint = true;
+        if (inputV < 0.4f || isAiming) padSprint = false;
+
+        wantSprint = enableSprint && (Input.GetKey(sprintKey) || padSprint) && !isAiming && !isCrouched && !isProne && inputV > 0.1f
                      && (unlimitedSprint || (sprintRemaining > 0f && !isSprintCooldown));
 
-        if (enableJump && Input.GetKeyDown(jumpKey)) jumpBufferedUntil = Time.time + jumpBufferTime;
+        if (enableJump && (Input.GetKeyDown(jumpKey) || Pad.Jump)) jumpBufferedUntil = Time.time + jumpBufferTime;
     }
+
+    bool padSprint;
 
     void HandleCursorRelock()
     {
@@ -545,6 +552,10 @@ public class FixedControllerPro : MonoBehaviour
         bool cursorFree = lockCursor && Cursor.lockState != CursorLockMode.Locked;
         if (!cameraCanMove || isControllingBullet || cursorFree)
             rawMouseDelta = Vector2.zero;
+
+        // Kol: derece cinsinden dönüş, fare birimine çevrilir (dürbün yavaşlatması ikisine de aynı uygulanır)
+        if (cameraCanMove && !isControllingBullet && !Pad.UIOpen)
+            rawMouseDelta += Pad.Look(dtU, isAiming) * ((isAiming && !isScoped ? 0.6f : 1f) / Mathf.Max(0.05f, mouseSensitivity));
 
         Vector2 look = rawMouseDelta;
         if (smoothMouse && mouseSmoothness > 0f)
@@ -919,6 +930,7 @@ public class FixedControllerPro : MonoBehaviour
                     cameraEffects.AddKick(new Vector3(Mathf.Min(impact * 0.3f, 4f), 0f, 0f)); // + X = aşağı bak
                     if (impact > 8f) cameraEffects.AddShake(Mathf.InverseLerp(8f, 20f, impact) * 0.6f);
                 }
+                if (impact > 4f) Pad.Rumble(Mathf.Clamp01(impact / 16f), 0.1f, 0.16f);
                 OnLanded?.Invoke(impact);
             }
 
@@ -972,7 +984,7 @@ public class FixedControllerPro : MonoBehaviour
         if (!enableCrouch || isControllingBullet) return;
 
         // Yüzüstü yat / kalk (Z)
-        if (enableProne && Input.GetKeyDown(proneKey))
+        if (enableProne && (Input.GetKeyDown(proneKey) || Pad.Prone))
         {
             if (isProne)
             {
@@ -985,7 +997,19 @@ public class FixedControllerPro : MonoBehaviour
         if (isProne)
         {
             // Yatarken eğilme tuşu: dizlerin üstüne kalk
-            if (Input.GetKeyDown(crouchKey) && HasHeadroom(crouchHeightMultiplier)) ApplyStance(true, false);
+            if ((Input.GetKeyDown(crouchKey) || Pad.Crouch) && HasHeadroom(crouchHeightMultiplier))
+            {
+                ApplyStance(true, false);
+                padCrouch = Pad.Active;
+            }
+            return;
+        }
+
+        // Kolda eğilme her zaman aç/kapa
+        if (Pad.Crouch)
+        {
+            if (isCrouched) TryStandUp(); else ApplyStance(true, false);
+            padCrouch = isCrouched;
             return;
         }
 
@@ -993,13 +1017,16 @@ public class FixedControllerPro : MonoBehaviour
         {
             bool held = Input.GetKey(crouchKey);
             if (held && !isCrouched) ApplyStance(true, false);
-            else if (!held && isCrouched) TryStandUp();
+            else if (held) padCrouch = false;
+            else if (isCrouched && !padCrouch) TryStandUp();
         }
         else if (Input.GetKeyDown(crouchKey))
         {
             if (isCrouched) TryStandUp(); else ApplyStance(true, false);
         }
     }
+
+    bool padCrouch;     // kolla eğildi: tuş basılı değil diye kaldırma
 
     /// <summary>Kapsül verilen boy oranına kadar uzayabilir mi (başın üstü boş mu)?</summary>
     bool HasHeadroom(float heightMultiplier)
@@ -1047,7 +1074,7 @@ public class FixedControllerPro : MonoBehaviour
     {
         if (!useBreathLimit) { isHoldingBreath = false; return; }
 
-        bool wantsToHoldBreath = isScoped && Input.GetKey(steadyAimKey) && !isControllingBullet;
+        bool wantsToHoldBreath = isScoped && (Input.GetKey(steadyAimKey) || Pad.Breath) && !isControllingBullet;
 
         if (isHoldingBreath)
         {

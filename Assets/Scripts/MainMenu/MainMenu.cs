@@ -93,9 +93,44 @@ public partial class MainMenu : MonoBehaviour
 
         fade.alpha = Mathf.MoveTowards(fade.alpha, fadeTarget, dt * 3f);
 
-        if ((Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1)) && activeView != mainView) ShowView(mainView);
+        if ((Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1) || Pad.Back) && activeView != mainView) GoBack();
+        SwitchTabs();
 
+        RotateWeapon();
         OrbitCamera(dt);
+    }
+
+    void GoBack()
+    {
+        if (UIFocus.Modal) Destroy(UIFocus.Modal.gameObject);
+        else if (activeView == armoryView && returnViewAfterArmory) ShowView(returnViewAfterArmory);
+        else
+        {
+            if (activeView == settingsView) GameSettings.Save();
+            ShowView(mainView);
+        }
+    }
+
+    /// <summary>Kolun omuz düğmeleri: cephanelik ve kariyer sekmeleri.</summary>
+    void SwitchTabs()
+    {
+        int step = Pad.NextTab ? 1 : Pad.PrevTab ? -1 : 0;
+        if (step == 0 || UIFocus.Modal) return;
+        if (activeView == armoryView)
+        {
+            int i = armoryTabs.FindIndex(t => t.cat == armoryCategory);
+            armoryCategory = armoryTabs[(i + step + armoryTabs.Count) % armoryTabs.Count].cat;
+            RefreshArmory();
+        }
+        else if (activeView == careerView)
+        {
+            int i = careerTabs.FindIndex(t => t.tab == careerTab);
+            careerTab = careerTabs[(i + step + careerTabs.Count) % careerTabs.Count].tab;
+            RefreshCareer();
+        }
+        else return;
+        Sfx.PlayUI(Sfx.UIClick);
+        UIFocus.Reset(0.12f, activeView == careerView ? careerTabs.Find(t => t.tab == careerTab).bg.GetComponent<Button>() : null);
     }
 
     // =====================================================================
@@ -164,7 +199,7 @@ public partial class MainMenu : MonoBehaviour
         UIKit.Stretch(vignette.rectTransform);
 
         // Başlık
-        RectTransform titleBlock = UIKit.Rect("Title", root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(110f, -90f), new Vector2(900f, 220f));
+        titleBlock = UIKit.Rect("Title", root, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(110f, -90f), new Vector2(900f, 220f));
         var title = UIKit.Text(titleBlock, "SNIPER", 128f, Color.white, TextAlignmentOptions.TopLeft, true);
         title.characterSpacing = 18f;
         UIKit.Stretch(title.rectTransform);
@@ -206,9 +241,14 @@ public partial class MainMenu : MonoBehaviour
         return group;
     }
 
+    RectTransform titleBlock;
+
     void ShowView(CanvasGroup view)
     {
         activeView = view;
+        UIFocus.Reset(0.12f, view == levelView ? cards[selectedLevel].button : null);
+        if (view != armoryView) CloseStudio();
+        titleBlock.gameObject.SetActive(view != armoryView && view != careerView && view != settingsView);   // yüksek paneller başlığın üstüne biniyordu
         if (view == levelView) RefreshLevelCards();
         if (view == armoryView) RefreshArmory();
         if (view == careerView) RefreshCareer();
@@ -229,7 +269,7 @@ public partial class MainMenu : MonoBehaviour
         UIKit.VerticalLayout(col.gameObject, 0, 10f);
 
         int next = FirstUnfinishedLevel();
-        UIKit.Button(col, next > 0 ? $"DEVAM ET  ·  {LevelCatalog.Get(next).title.ToUpperInvariant()}" : "OYNA",
+        UIKit.Button(col, next > 0 ? $"DEVAM ET  ·  {LevelCatalog.Get(next).title.Upper()}" : "OYNA",
             () => LevelSession.Play(FirstUnfinishedLevel()), new Vector2(420f, 56f), 21f);
         UIKit.Button(col, "GÖREV SEÇ", () => ShowView(levelView), new Vector2(420f, 56f));
         int bestWave = Mathf.RoundToInt(Career.Record("best_wave"));
@@ -246,7 +286,7 @@ public partial class MainMenu : MonoBehaviour
         UIKit.Button(col, "CEPHANELİK", () => OpenArmory(mainView), new Vector2(420f, 56f));
         UIKit.Button(col, "KARİYER", () => ShowView(careerView), new Vector2(420f, 56f));
         UIKit.Button(col, "AYARLAR", () => ShowView(settingsView), new Vector2(420f, 56f));
-        UIKit.Button(col, "ÇIKIŞ", QuitGame, new Vector2(420f, 56f));
+        if (!Application.isConsolePlatform) UIKit.Button(col, "ÇIKIŞ", QuitGame, new Vector2(420f, 56f));
 
         int totalStars = LevelCatalog.Levels.Sum(l => LevelProgress.GetBestStars(l.id));
         var progress = UIKit.Text(col, $"<color=#FFC74D>◊</color> {totalStars} / {LevelCatalog.Count * 3} yıldız", 20f, UIKit.TextDim);
@@ -263,8 +303,8 @@ public partial class MainMenu : MonoBehaviour
         CanvasGroup view = View(root, "LevelView");
 
         // Sol: level kartları
-        RectTransform list = UIKit.Rect("Levels", view.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(110f, -110f), new Vector2(560f, 0f));
-        UIKit.VerticalLayout(list.gameObject, 0, 10f);
+        RectTransform list = UIKit.Rect("Levels", view.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(110f, -118f), new Vector2(560f, 0f));
+        UIKit.VerticalLayout(list.gameObject, 0, 8f);
 
         for (int i = 0; i < LevelCatalog.Count; i++)
         {
@@ -272,12 +312,15 @@ public partial class MainMenu : MonoBehaviour
             LevelInfo info = LevelCatalog.Get(i);
 
             RectTransform card = UIKit.Rect("Card" + i, list);
-            UIKit.Layout(card, 88f);
+            UIKit.Layout(card, 85f);
             Image bg = card.gameObject.AddComponent<Image>();
             bg.color = new Color(0f, 0f, 0f, 0.55f);
             var button = card.gameObject.AddComponent<Button>();
             button.targetGraphic = bg;
-            button.onClick.AddListener(() => { Sfx.PlayUI(Sfx.UIClick); SelectLevel(index); });
+            button.onClick.AddListener(() => { Sfx.PlayUI(Sfx.UIClick);
+                SelectLevel(index);
+                if (Pad.Active && startButton.interactable) UIFocus.Select(startButton);     // kolda bir basış seçer, ikincisi başlatır
+            });
             UIKit.AddHoverSound(card.gameObject);
 
             var number = UIKit.Text(card, $"{i + 1:00}", 40f, UIKit.Gold, TextAlignmentOptions.Center, true);
@@ -292,7 +335,7 @@ public partial class MainMenu : MonoBehaviour
             cardTitle.rectTransform.offsetMin = new Vector2(95f, 0f);
             cardTitle.rectTransform.offsetMax = new Vector2(-150f, -10f);
 
-            var world = UIKit.Text(card, info.worldName.ToUpperInvariant(), 16f, UIKit.TextDim, TextAlignmentOptions.TopLeft);
+            var world = UIKit.Text(card, info.worldName.Upper(), 16f, UIKit.TextDim, TextAlignmentOptions.TopLeft);
             world.characterSpacing = 6f;
             world.rectTransform.anchorMin = new Vector2(0f, 0f);
             world.rectTransform.anchorMax = new Vector2(1f, 0.5f);
@@ -363,7 +406,7 @@ public partial class MainMenu : MonoBehaviour
         LevelInfo sel = LevelCatalog.Get(selectedLevel);
         bool open = LevelSession.IsUnlocked(selectedLevel);
         int bestStars = LevelProgress.GetBestStars(sel.id);
-        detailWorld.text = $"GÖREV {selectedLevel + 1:00}  ·  {sel.worldName.ToUpperInvariant()}";
+        detailWorld.text = $"GÖREV {selectedLevel + 1:00}  ·  {sel.worldName.Upper()}";
         detailTitle.text = sel.title;
         detailTagline.text = sel.tagline;
         detailObjectives.text = string.Join("\n", sel.ObjectiveSummary().Select(o =>
@@ -377,7 +420,7 @@ public partial class MainMenu : MonoBehaviour
     CanvasGroup BuildSettingsView(Transform root)
     {
         CanvasGroup view = View(root, "SettingsView");
-        RectTransform panel = UIKit.Rect("Settings", view.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(110f, -110f), new Vector2(760f, 0f));
+        RectTransform panel = UIKit.Rect("Settings", view.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(110f, 0f), new Vector2(760f, 0f));
         panel.gameObject.AddComponent<Image>().color = UIKit.PanelDark;
         var layout = UIKit.VerticalLayout(panel.gameObject, 36, 8f);
         layout.padding = new RectOffset(40, 40, 32, 34);
@@ -388,7 +431,10 @@ public partial class MainMenu : MonoBehaviour
         UIKit.Slider(panel, "Görüş alanı (FOV)", 50f, 95f, GameSettings.Fov, v => GameSettings.Fov = Mathf.Round(v), v => Mathf.RoundToInt(v).ToString());
         UIKit.Slider(panel, "Ses seviyesi", 0f, 1f, GameSettings.Volume, v => GameSettings.Volume = v, v => $"%{Mathf.RoundToInt(v * 100f)}");
         UIKit.Slider(panel, "Müzik", 0f, 1f, GameSettings.MusicVolume, v => GameSettings.MusicVolume = v, v => $"%{Mathf.RoundToInt(v * 100f)}");
-        UIKit.Toggle(panel, "Fareyi ters çevir (Y ekseni)", GameSettings.InvertY, v => GameSettings.InvertY = v);
+        UIKit.Toggle(panel, "Bakışı ters çevir (Y ekseni)", GameSettings.InvertY, v => GameSettings.InvertY = v);
+        UIKit.Slider(panel, "Kol hassasiyeti", 0.3f, 2.5f, GameSettings.PadSensitivity, v => GameSettings.PadSensitivity = v, v => v.ToString("0.0"));
+        UIKit.Toggle(panel, "Kolda nişan yardımı", GameSettings.AimAssist, v => GameSettings.AimAssist = v);
+        UIKit.Toggle(panel, "Kol titreşimi", GameSettings.Vibration, v => GameSettings.Vibration = v);
         UIKit.Toggle(panel, "Kan efektleri", GameSettings.BloodEffects, v => GameSettings.BloodEffects = v);
         UIKit.Toggle(panel, "Tüm görevlerin kilidini aç", LevelSession.UnlockAll, v => { LevelSession.UnlockAll = v; RefreshLevelCards(); });
 
@@ -398,7 +444,27 @@ public partial class MainMenu : MonoBehaviour
         rowLayout.childControlWidth = rowLayout.childControlHeight = false;
         UIKit.Layout(row, 80f);
         UIKit.Button(row, "KAYDET VE GERİ", () => { GameSettings.Save(); ShowView(mainView); }, new Vector2(330f, 60f));
-        UIKit.Button(row, "İLERLEMEYİ SIFIRLA", () => { LevelSession.ResetProgress(); Progression.Reset(); Career.Reset(); RefreshLevelCards(); UpdateMainRank(); }, new Vector2(330f, 60f), 18f);
+        // Yanlışlıkla basılmasın: ikinci basışta siler
+        Button reset = null;
+        float armedUntil = 0f;
+        reset = UIKit.Button(row, "İLERLEMEYİ SIFIRLA", () =>
+        {
+            var label = reset.GetComponentInChildren<TextMeshProUGUI>();
+            if (Time.unscaledTime > armedUntil)
+            {
+                armedUntil = Time.unscaledTime + 4f;
+                label.text = "<color=#FF6152>HER ŞEY SİLİNECEK: TEKRAR BAS</color>";
+                StartCoroutine(Disarm(label));
+                return;
+            }
+            armedUntil = 0f;
+            LevelSession.ResetProgress();
+            Progression.Reset();
+            Career.Reset();
+            RefreshLevelCards();
+            UpdateMainRank();
+            label.text = "SIFIRLANDI";
+        }, new Vector2(330f, 60f), 17f);
 
         RectTransform row2 = UIKit.Rect("Row2", panel);
         var rowLayout2 = row2.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -408,6 +474,12 @@ public partial class MainMenu : MonoBehaviour
         UIKit.Button(row2, "TEST: +3.000 XP", () => { Career.AddXp(3000); UpdateMainRank(); }, new Vector2(330f, 50f), 16f);
 
         return view;
+    }
+
+    static System.Collections.IEnumerator Disarm(TextMeshProUGUI label)
+    {
+        yield return new WaitForSecondsRealtime(4f);
+        if (label) label.text = "İLERLEMEYİ SIFIRLA";
     }
 
     // =====================================================================
@@ -423,10 +495,11 @@ public partial class MainMenu : MonoBehaviour
     CanvasGroup BuildArmoryView(Transform root)
     {
         CanvasGroup view = View(root, "ArmoryView");
-        RectTransform panel = UIKit.Rect("Armory", view.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(110f, -60f), new Vector2(1180f, 0f));
+        RectTransform panel = UIKit.Rect("Armory", view.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(48f, -60f), new Vector2(1146f, 0f));
         panel.gameObject.AddComponent<Image>().color = UIKit.PanelDark;
         var layout = UIKit.VerticalLayout(panel.gameObject, 30, 12f);
         layout.padding = new RectOffset(36, 36, 28, 30);
+        CreateStudio(view.transform);
 
         // Başlık + kredi
         RectTransform header = UIKit.Rect("Header", panel);
@@ -469,6 +542,7 @@ public partial class MainMenu : MonoBehaviour
             bg.color = cat == armoryCategory ? new Color(1f, 0.78f, 0.3f, 0.35f) : new Color(1f, 1f, 1f, 0.08f);
 
         for (int i = armoryList.childCount - 1; i >= 0; i--) Destroy(armoryList.GetChild(i).gameObject);
+        RefreshStudio();
         int count = 0;
         foreach (ArmoryItem item in Armory.InCategory(armoryCategory)) { BuildArmoryCard(item); count++; }
         // Az öğe varsa panel küçülür; çoksa liste tekerlekle kayar
@@ -527,7 +601,32 @@ public partial class MainMenu : MonoBehaviour
         UIKit.Layout(card, 104f);
         card.gameObject.AddComponent<Image>().color = equipped ? new Color(1f, 0.78f, 0.3f, 0.16f) : new Color(1f, 1f, 1f, 0.05f);
 
-        var name = UIKit.Text(card, item.name + (equipped ? "  <size=15><color=#FFC74D>SEÇİLİ</color></size>" : ""), 25f, Color.white, TextAlignmentOptions.TopLeft, true);
+        if (item.category == ArmoryCategory.Weapon)
+        {
+            // Karta tıklayınca silah vitrinde açılır
+            var inspect = card.gameObject.AddComponent<Button>();
+            inspect.targetGraphic = card.GetComponent<Image>();
+            inspect.onClick.AddListener(() => ShowWeapon(item));
+            if (item.legendary)
+            {
+                // İnce altın çerçeve: dört kenar
+                foreach (var (min, max, size) in new[]
+                {
+                    (Vector2.zero, Vector2.right, new Vector2(0f, 2f)), (Vector2.up, Vector2.one, new Vector2(0f, 2f)),
+                    (Vector2.zero, Vector2.up, new Vector2(2f, 0f)), (Vector2.right, Vector2.one, new Vector2(2f, 0f)),
+                })
+                {
+                    Image edge = UIKit.Image(card, UIKit.Gold, "Edge");
+                    edge.raycastTarget = false;
+                    edge.rectTransform.anchorMin = min;
+                    edge.rectTransform.anchorMax = max;
+                    edge.rectTransform.sizeDelta = size;
+                    edge.rectTransform.anchoredPosition = Vector2.zero;
+                }
+            }
+        }
+
+        var name = UIKit.Text(card, (item.legendary ? "<color=#EDBE69>EFSANEVİ  ·  </color>" : "") + item.name + (equipped ? "  <size=15><color=#FFC74D>SEÇİLİ</color></size>" : ""), 25f, Color.white, TextAlignmentOptions.TopLeft, true);
         name.rectTransform.anchorMin = new Vector2(0f, 0f);
         name.rectTransform.anchorMax = new Vector2(1f, 1f);
         name.rectTransform.offsetMin = new Vector2(20f, 10f);
@@ -548,8 +647,19 @@ public partial class MainMenu : MonoBehaviour
         {
             bool afford = Progression.Credits >= item.cost;
             label = afford ? $"SATIN AL  ·  {item.cost:N0}" : $"{item.cost:N0} KREDİ";
-            interactable = afford;
-            action = () => { if (Progression.Buy(item.id)) Sfx.PlayUI(Sfx.Star, 0.7f); RefreshArmory(); };
+            bool eligible = Progression.Eligible(item);
+            interactable = afford && eligible;
+            if (!eligible) label = "KİLİTLİ";
+            action = () =>
+            {
+                if (Progression.Buy(item.id))
+                {
+                    Sfx.PlayUI(Sfx.Star, 0.7f);
+                    if (item.category == ArmoryCategory.Weapon) shown = item;
+                    if (item.legendary) LegendaryUnlock(item);
+                }
+                RefreshArmory();
+            };
         }
         else if (item.toggleable)
         {

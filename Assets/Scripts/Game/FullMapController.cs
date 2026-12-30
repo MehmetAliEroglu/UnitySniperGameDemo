@@ -78,6 +78,15 @@ public class FullMapController : MonoBehaviour
             world = FrontierPlan.Size;
             SetPaper(FrontierMapPainter.Paint(plan, px), px);
         }
+        else if (survey)
+        {
+            origin = Vector2.one * (-surveySize * 0.5f);
+            world = surveySize;
+            SetPaper(survey);
+            // Çizim dünyadan geniş: yalnızca oynanan orta kare gösterilir
+            float side = surveySize / surveyCover, edge = (1f - side) * 0.5f;
+            miniMap.GetComponent<RawImage>().uvRect = sheet.GetComponent<RawImage>().uvRect = new Rect(edge, edge, side, side);
+        }
         else StartCoroutine(Photograph());
     }
 
@@ -91,11 +100,29 @@ public class FullMapController : MonoBehaviour
             if (c.name == "MiniMapCamera") c.gameObject.SetActive(false);
     }
 
+    /// <summary>Hazır çizilmiş harita (merkezi 0,0). Start'tan önce verilir; targets kırmızı hedef bölgeleridir.</summary>
+    public void UseSurvey(Texture2D drawing, float size, float cover, List<Vector3> targets)
+    {
+        survey = drawing;
+        surveySize = size;
+        surveyCover = cover;
+        surveyTargets = targets;
+    }
+    Texture2D survey;
+    float surveySize, surveyCover;
+    List<Vector3> surveyTargets;
+
     void SetPaper(Color32[] px, int size)
     {
-        paper = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "MapPaper", wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 };
+        var paper = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "MapPaper", wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 };
         paper.SetPixels32(px);
         paper.Apply(true, true);
+        SetPaper(paper);
+    }
+
+    void SetPaper(Texture2D drawing)
+    {
+        paper = drawing;
         miniMap.GetComponent<RawImage>().texture = paper;
         miniMap.sizeDelta = Vector2.one * (world * MiniSize * 0.5f / MiniRange);
         sheet.GetComponent<RawImage>().texture = paper;
@@ -273,6 +300,7 @@ public class FullMapController : MonoBehaviour
         }
         Row(MapIcons.Arrow, UIKit.Gold, "Sen");
         Row(MapIcons.Diamond, UIKit.Red, "İşaretlediğin düşman");
+        if (surveyTargets != null) Row(MapIcons.Target, Danger, "Hedef bölgesi");
         Row(MapIcons.Flag, Exit, "Çıkış noktası");
         if (plan != null)
         {
@@ -281,7 +309,8 @@ public class FullMapController : MonoBehaviour
             Row(MapIcons.Jet, Bone, "Savaş uçağı");
             Row(MapIcons.Disc, new Color(Danger.r, Danger.g, Danger.b, 0.6f), "Bombalanacak alan");
         }
-        Line(side, "Tekerlek: yakınlaştır\nSürükle: kaydır\nM, Esc, sağ tık: kapat", 22f, new Color(0.72f, 0.70f, 0.63f), MapSize - 100f, 100f, false);
+        TextMeshProUGUI keys = Line(side, "", 22f, new Color(0.72f, 0.70f, 0.63f), MapSize - 100f, 100f, false);
+        Pad.Prompt(keys, "Tekerlek: yakınlaştır\nSürükle: kaydır\nM, Esc, sağ tık: kapat", "{LT} / {RT}: yakınlaştır\nÇubuklar: kaydır\n{B}, {VIEW}: kapat");
         full.SetActive(false);
     }
 
@@ -348,9 +377,9 @@ public class FullMapController : MonoBehaviour
     {
         if (open && Input.GetMouseButtonDown(1)) rightPressed = true;
         // Sağ tuş bırakılınca kapanır: basılınca kapansa oyuna nişan alarak dönülürdü
-        bool back = open && (Input.GetKeyDown(KeyCode.Escape) || (rightPressed && Input.GetMouseButtonUp(1)));
+        bool back = open && (Input.GetKeyDown(KeyCode.Escape) || (rightPressed && Input.GetMouseButtonUp(1)) || Pad.Back);
         if (back) Toggle(false);
-        else if (Input.GetKeyDown(KeyCode.M))
+        else if (Input.GetKeyDown(KeyCode.M) || Pad.Map)
         {
             if (open) Toggle(false);
             else if (!GameTime.Paused && (!mission || mission.IsPlaying)) Toggle(true);
@@ -374,7 +403,7 @@ public class FullMapController : MonoBehaviour
 
     void OnDestroy()
     {
-        if (paper) Destroy(paper);
+        if (paper && paper != survey) Destroy(paper);
         if (miniHost) Destroy(miniHost);
         if (full) Destroy(full);
     }
@@ -497,6 +526,16 @@ public class FullMapController : MonoBehaviour
         }
         if (Input.GetMouseButton(0)) pan += (mouse - lastMouse) * unit;
         lastMouse = mouse;
+        // Kol: tetikler yakınlaştırır, çubuklar kaydırır
+        float pull = Pad.Zoom;
+        if (Mathf.Abs(pull) > 0.05f)
+        {
+            float next = Mathf.Clamp(zoom * Mathf.Exp(pull * 1.8f * Time.unscaledDeltaTime), 1f, MaxZoom);
+            pan *= next / zoom;
+            zoom = next;
+        }
+        Vector2 stick = Pad.LeftStick + Pad.RightStick;
+        if (stick.sqrMagnitude > 0.02f) pan -= stick * (900f * Time.unscaledDeltaTime);
         float limit = MapSize * (zoom - 1f) * 0.5f;
         pan = new Vector2(Mathf.Clamp(pan.x, -limit, limit), Mathf.Clamp(pan.y, -limit, limit));
 
@@ -522,6 +561,8 @@ public class FullMapController : MonoBehaviour
             foreach (Vector3 a in plan.ammo) fullMarks.Put(MapIcons.Crate, At(a), 17f, new Color(0.45f, 0.33f, 0.10f));
             foreach (Transform j in FrontierAirRaid.Jets) if (j) fullMarks.Put(MapIcons.Jet, At(j.position), 34f, Color.white, -j.eulerAngles.y, true);
         }
+        if (surveyTargets != null)
+            foreach (Vector3 t in surveyTargets) fullMarks.Put(MapIcons.Target, At(t), 32f, Danger, 0f, true);
         Enemies(fullMarks, At, 22f);
         if (exit) fullMarks.Put(MapIcons.Flag, At(exit.transform.position), 34f, Exit, 0f, true);
         fullMarks.Put(MapIcons.Cone, At(me), 150f, new Color(1f, 1f, 1f, 0.8f), -Yaw);

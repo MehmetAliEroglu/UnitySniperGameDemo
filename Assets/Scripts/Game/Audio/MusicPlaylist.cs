@@ -35,7 +35,7 @@ public class MusicPlaylist
     {
         NowPlaying = "";
         LabelTime = 0f;
-        AudioClip[] clips = Resources.LoadAll<AudioClip>("Audio/Music/" + theme);
+        AudioClip[] clips = Resources.LoadAll<AudioClip>("Audio/Music/" + (theme == WorldTheme.SilentValley ? WorldTheme.Frontier : theme));   // iki büyük harita aynı parçaları paylaşır
         var list = new MusicPlaylist();
         foreach (AudioClip c in clips)
             for (int i = 0; i < 3; i++)

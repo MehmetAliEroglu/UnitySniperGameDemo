@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>Levelin dünyası. Training = elle yapılmış GameScene; diğerleri koddan inşa edilir.</summary>
-public enum WorldTheme { Training, Desert, Snow, Harbor, NightBase, Canyon, Survival, Range, Frontier }
+public enum WorldTheme { Training, Desert, Snow, Harbor, NightBase, Canyon, Survival, Range, Frontier, SilentValley }
 
 /// <summary>Bir levelin tüm tanımı: dünya, brifing ve görevler.</summary>
 public class LevelInfo
@@ -20,6 +20,8 @@ public class LevelInfo
     public bool sandbox;
     /// <summary>Seed'den üretilen büyük açık arazi.</summary>
     public bool openWorld;
+    /// <summary>Alarmın duyulduğu yarıçap (m). 0 = tüm harita.</summary>
+    public float alarmRadius;
 
     // ---- Rüzgâr ----
     /// <summary>Ortalama rüzgâr hızı (m/s).</summary>
@@ -79,8 +81,8 @@ public static class LevelCatalog
             id = "level_1", title = "İlk Işık", worldName = "Eğitim Sahası", theme = WorldTheme.Training, seed = 1,
             tagline = "Temel eğitim. Nişan al, nefesini tut, tetiği yavaşça çek.",
             briefing = "Düşman devriyeleri bölgeyi tuttu. Tüm düşmanları etkisiz hale getir. Seni fark ederlerse önce uyarı ateşi açar, sonra yaklaşırlar.\n" +
-                       "Sağ tık: dürbün   Tekerlek: yakınlaştırma   Q/E: sıfırlama   Shift: nefes tut   F: odaklan   R: şarjör   1 tüfek, 2 tabanca, 3 boş el (hızlı koşu) ya da tekerlek   B: mermi kamerası\n" +
-                       "T: işaretle. Mermi uzakta düşer, rüzgârla sürüklenir. Gürültü olaylarında (SES MASKESİ) ateş edersen duyulmazsın.",
+                       "[Sağ tık|{LT}]: dürbün   [Tekerlek|Yön yukarı/aşağı]: yakınlaştırma   [Q/E|Yön sol/sağ]: sıfırlama   [Shift|{LB}]: nefes tut   [F|{RB}]: odaklan   [R|{X}]: şarjör   [1 tüfek, 2 tabanca, 3 boş el (hızlı koşu) ya da tekerlek|{Y}: silah değiştir, basılı tut: boş el (hızlı koşu)]   [B|Yön sol]: mermi kamerası\n" +
+                       "[T|Dürbünde {R3}]: işaretle. Mermi uzakta düşer, rüzgârla sürüklenir. Gürültü olaylarında (SES MASKESİ) ateş edersen duyulmazsın.",
             eliminateAll = true, bonusHeadshots = 3, bonusTimeLimit = 180f,
             enemyAccuracy = 0.4f, enemyWarningShots = 3, pressure = 0.5f, enemyGrenades = false,
             windSpeed = 2f, windGust = 0.3f, windDirection = 90f
@@ -90,7 +92,7 @@ public static class LevelCatalog
             id = "level_2", title = "Kum Fırtınası", worldName = "Çöl Karakolu", theme = WorldTheme.Desert, seed = 42,
             tagline = "Kızgın güneşin altında, uzak bir karakol.",
             briefing = "Kayalık sırttan karakolu gözetle. Gözcü kulelerindeki nöbetçilere dikkat: seni görürlerse alarm verirler.\n" +
-                       "Eğilerek (C) siperin arkasında saklanabilirsin. Dikkat: bir çatıda keskin nişancı var, dürbününün parlamasını ara.",
+                       "Eğilerek ([C|{B}]) siperin arkasında saklanabilirsin. Dikkat: bir çatıda keskin nişancı var, dürbününün parlamasını ara.",
             eliminateAll = true, bonusHeadshots = 4, bonusNoAlarm = true,
             windSpeed = 5f, windGust = 0.6f, windDirection = 250f
         },
@@ -130,10 +132,20 @@ public static class LevelCatalog
             briefing = "Komutan, ortadaki açık kasalı kamyonda konvoyla kanyondan geçecek. Konvoy bölgeden çıkmadan onu vur.\n" +
                        "Hareket eden hedefin önüne nişan al: mermi 200 m'yi yaklaşık 0,4 saniyede alır. Konvoy kontrol noktasında kısa süre durur.\n" +
                        "Alarm çalarsa konvoy hızlanıp kaçar. Öndeki aracın motorunu ağır tüfekle parçalarsan konvoy yolda sıkışır. " +
-                       "Z: yüzüstü yat (ağır tüfeklerde iki ayak açılır).",
+                       "[Z|{B} basılı tut]: yüzüstü yat (ağır tüfeklerde iki ayak açılır).",
             vipTargets = 1, vipDescription = "Konvoydaki komutanı vur",
             bonusNoAlarm = true, bonusHeadshots = 1,
             windSpeed = 4f, windGust = 0.5f, windDirection = 275f
+        },
+        new LevelInfo
+        {
+            id = "level_7", title = "Son Tren", worldName = "Sessiz Vadi", theme = WorldTheme.SilentValley, seed = 349, alarmRadius = 300f,
+            tagline = "Son tren kalkmadan vadiyi geç.",
+            briefing = "Kuzeybatıdaki ormandasın. Köy meydanındaki subayla kuzeydoğu karakolundaki komutanı etkisiz hale getir.\n" +
+                       "Vadi 2 km: silahını ona göre seç. İki hedef düşünce tren istasyonunda tahliye ol.\n" +
+                       "[M|{VIEW}]: harita. Kırmızı halka hedef, yeşil bayrak tahliye.",
+            vipTargets = 2, extraction = true, bonusHeadshots = 3, bonusNoAlarm = true,
+            windSpeed = 2.7f, windGust = 0.38f, windDirection = 245f
         },
     };
 
@@ -151,7 +163,7 @@ public static class LevelCatalog
     /// <summary>Açık arazi: seed'den üretilen ~1 km'lik savaş artığı bölge. Güneyden kuzeye geçilir.</summary>
     public static LevelInfo Frontier(int seed) => new LevelInfo
     {
-        id = "frontier", title = "Cephenin Ötesi", worldName = $"Açık Arazi · Harita {seed}", theme = WorldTheme.Frontier, seed = seed, openWorld = true,
+        id = "frontier", title = "Cephenin Ötesi", worldName = $"Açık Arazi · Harita {seed}", theme = WorldTheme.Frontier, seed = seed, openWorld = true, alarmRadius = 140f,
         tagline = "Savaş geçti. Onlar kaldı.",
         briefing = "Aracın vuruldu, yaya kaldın. Yol seni kuzeydeki çıkışa götürür ama arada bir zamanlar cephe olan 1 km'lik düşman bölgesi var.\n" +
                    "Tek bir doğru yer yok: sırtlardaki eski nişancı yuvalarını, çan kulesini, harabeleri kullan. Boş yuvalarda mühimmat bulursun, bazılarında ise biri bekliyor.\n" +
@@ -169,7 +181,7 @@ public static class LevelCatalog
         id = "range", title = "Atış Poligonu", worldName = "Serbest Mod", theme = WorldTheme.Range, seed = 31, sandbox = true,
         tagline = "Rüzgârı sen seç. Mesafeyi sen seç.",
         briefing = "Atış poligonu: 100 m'den 1000 m'ye çelik hedefler ve hareketli hedefler. Vurduğun her hedefin mesafesi ve isabet noktası ekranda yazar.\n" +
-                   "TAB: ayar paneli (rüzgâr, günün saati, sis, hareketli hedef hızı, düşman ekleme, sınırsız mermi, ölümsüzlük).\n" +
+                   "[TAB|Yön sağ]: ayar paneli (rüzgâr, günün saati, sis, hareketli hedef hızı, düşman ekleme, sınırsız mermi, ölümsüzlük).\n" +
                    "Sağdaki alanda pasif ya da gerçek düşman ekleyip kendi senaryonu kurabilirsin.",
         windSpeed = 2f, windGust = 0.2f, windDirection = 90f
     };

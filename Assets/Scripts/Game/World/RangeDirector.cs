@@ -87,6 +87,8 @@ public class RangeDirector : MonoBehaviour
     void Update()
     {
         if (Input.GetKeyDown(KeyCode.Tab)) SetPanel(!panelOpen);
+        else if (panelOpen && (Pad.Back || Pad.Pause)) { SetPanel(false); closedFrame = Time.frameCount; }
+        else if (!panelOpen && !GameTime.Paused && Pad.Right && !Pad.Aim) SetPanel(true);
         panel.alpha = Mathf.MoveTowards(panel.alpha, panelOpen ? 1f : 0f, Time.unscaledDeltaTime * 8f);
 
         if (reportTimer > 0f)
@@ -96,6 +98,10 @@ public class RangeDirector : MonoBehaviour
         }
         hint.alpha = panelOpen ? 0f : 0.6f;
     }
+
+    static int closedFrame = -1;
+    /// <summary>Panel bu karede kapandı: aynı düğme duraklatma menüsünü açmasın.</summary>
+    public static bool JustClosed => closedFrame == Time.frameCount;
 
     void SetPanel(bool open)
     {
@@ -168,7 +174,7 @@ public class RangeDirector : MonoBehaviour
             Career.AddXp(c.rewardXp);
             if (c.rewardCredits > 0) Progression.AddCredits(c.rewardCredits);
             string reward = $"+{c.rewardXp} XP" + (c.rewardCredits > 0 ? $"  ·  +{c.rewardCredits:N0} kredi" : "");
-            MissionUI.Announce($"<color=#FFC74D>MEYDAN OKUMA: {c.name.ToUpperInvariant()}</color>\n<size=22>{c.description}  ·  {reward}</size>");
+            MissionUI.Announce($"<color=#FFC74D>MEYDAN OKUMA: {c.name.Upper()}</color>\n<size=22>{c.description}  ·  {reward}</size>");
         }
     }
 
@@ -219,7 +225,8 @@ public class RangeDirector : MonoBehaviour
         report.outlineColor = new Color32(0, 0, 0, 200);
         report.alpha = 0f;
 
-        hint = UIKit.Text(t, "TAB: poligon ayarları", 17f, Color.white, TextAlignmentOptions.TopRight);
+        hint = UIKit.Text(t, "", 17f, Color.white, TextAlignmentOptions.TopRight);
+        Pad.Prompt(hint, "TAB: poligon ayarları", "Yön tuşu sağ: poligon ayarları");
         hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = new Vector2(1f, 1f);
         hint.rectTransform.pivot = new Vector2(1f, 1f);
         hint.rectTransform.anchoredPosition = new Vector2(-30f, -24f);
@@ -265,7 +272,7 @@ public class RangeDirector : MonoBehaviour
         stats.lineSpacing = 6f;
         UIKit.Layout(stats, 170f);
 
-        Row(right, ("KAPAT  (TAB)", () => SetPanel(false)), ("ANA MENÜ", () =>
+        Row(right, ("KAPAT", () => SetPanel(false)), ("ANA MENÜ", () =>
         {
             SetPanel(false);
             if (MissionManager.Instance) MissionManager.Instance.LoadMainMenu();

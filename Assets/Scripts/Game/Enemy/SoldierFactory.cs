@@ -2,14 +2,27 @@ using System.Linq;
 using UnityEngine;
 
 /// <summary>
-/// Primitiflerden asker kurar: gövde, bacaklar (yürürken sallanır), kollar, kask, tüfek.
+/// Asker kurar: önce Kuzgun karakterleri (Assets/_Game/Characters), yoksa eski FBX, o da yoksa primitif asker.
+/// Primitif: gövde, bacaklar (yürürken sallanır), kollar, kask, tüfek.
 /// Kafa ayrı bir collider'dır ve "Head" etiketlidir (kafadan vuruş 2x hasar).
 /// Gerçek bir karakter modelin olduğunda sadece "Visual" kısmını değiştirmen yeterli.
 /// </summary>
 public static class SoldierFactory
 {
-    public static SoldierBrain Create(SoldierSpawn spawn, SoldierStyle style, Transform parent, float sightRange, bool preview)
+    public static SoldierBrain Create(SoldierSpawn spawn, SoldierStyle style, Transform parent, float sightRange, bool preview, bool armored = false)
     {
+        if (!KuzgunVisual.UseLegacy)
+        {
+            int climate = KuzgunVisual.Climate(parent);
+            string outfit = KuzgunVisual.Select(spawn, climate, armored);
+            var prefab = Resources.Load<GameObject>(KuzgunVisual.Library + outfit);
+            if (prefab && prefab.TryGetComponent<KuzgunVisual>(out var template) && template.Ready(outfit, climate))
+            {
+                var soldier = CreateKuzgun(template, spawn, style, parent, sightRange, preview, climate);
+                if (soldier) return soldier;
+            }
+        }
+
         // Önce hazır karakter modelini dene (CC0 Quaternius), yoksa primitif asker kur
         string character = spawn.isVip
             ? (string.IsNullOrEmpty(style.vipCharacter) ? "Suit_Male" : style.vipCharacter)
@@ -157,6 +170,12 @@ public static class SoldierFactory
         AnimationClip idle = Find("Idle"), walk = Find("Walk"), shoot = Find("Shoot_OneHanded");
         AnimationClip hit = Find("RecieveHit"), sit = Find("SitDown");
 
+        // Animator, SampleAnimation'dan ÖNCE eklenmeli: derlenmiş oyunda (exe) bu klipler Animator'sız örneklenemiyor,
+        // asker T-pozunda kalıp yönü ve silahı yanlış oturuyordu (editörde fark edilmez)
+        Animator animator = model.GetComponent<Animator>();
+        if (!animator) animator = model.AddComponent<Animator>();
+        animator.applyRootMotion = false;
+
         // Boyu 1.8 m'ye getir ve ayakları köke oturt
         if (idle) idle.SampleAnimation(model, 0f);
         Bounds b = ModelLibrary.LocalBounds(model);
@@ -191,9 +210,6 @@ public static class SoldierFactory
                 model.transform.localPosition = -(model.transform.localRotation * anchor);
             }
         }
-
-        Animator animator = model.GetComponentInChildren<Animator>();
-        if (!animator) animator = model.AddComponent<Animator>();
 
         var health = root.AddComponent<EnemyHealth>();
         health.maxHealth = 100f;
@@ -281,6 +297,41 @@ public static class SoldierFactory
         if (SoldierAnimator.TryCreate(root, animator, idle, walk, shoot, hit, sit, out SoldierAnimator anim))
             brain.SetAnimator(anim);
 
+        return brain;
+    }
+
+    static SoldierBrain CreateKuzgun(KuzgunVisual prefab, SoldierSpawn spawn, SoldierStyle style,
+                                      Transform parent, float sightRange, bool preview, int climate)
+    {
+        var root = new GameObject(spawn.isVip ? "Soldier_VIP" : "Soldier");
+        root.transform.SetParent(parent, false);
+        root.transform.SetPositionAndRotation(spawn.position, Quaternion.Euler(0f, spawn.yaw, 0f));
+        var look = Object.Instantiate(prefab, root.transform, false);
+        look.name = "Visual";
+        look.Dress(climate);
+        var health = root.AddComponent<EnemyHealth>();
+        health.maxHealth = 100f;
+        health.destroyDelay = 300f;
+        if (!Ragdoll.Build(root, look.transform, look.animator, look.weapon))
+        {
+            root.SetActive(false);
+            Object.Destroy(root);
+            return null;
+        }
+        var eye = Pivot("Eye", look.head, Vector3.zero);
+        eye.position = look.head.position + Vector3.up * .12f;
+        if (style.headlamp)
+        {
+            var lamp = Pivot("Headlamp", look.head, Vector3.zero).gameObject.AddComponent<Light>();
+            lamp.transform.position = eye.position + root.transform.forward * .4f;
+            lamp.type = LightType.Point;
+            lamp.range = 6f;
+            lamp.intensity = 1.6f;
+            lamp.color = new Color(1f, .95f, .85f);
+        }
+        var brain = root.AddComponent<SoldierBrain>();
+        brain.Setup(spawn, look.transform, null, null, look.muzzle, eye, sightRange, preview);
+        brain.SetAnimator(SoldierAnimator.CreateKuzgun(brain, look));
         return brain;
     }
 

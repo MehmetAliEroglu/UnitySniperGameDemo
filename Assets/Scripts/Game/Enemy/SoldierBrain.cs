@@ -457,7 +457,7 @@ public partial class SoldierBrain : MonoBehaviour
         glint.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         glintLight = g.AddComponent<Light>();
         glintLight.type = LightType.Point;
-        glintLight.range = 4f;
+        glintLight.range = 1.2f;    // askeri değil, yalnızca dürbünün çevresini aydınlatsın
         glintLight.color = new Color(1f, 0.97f, 0.9f);
         glint.enabled = false;
         glintLight.enabled = false;
@@ -512,7 +512,7 @@ public partial class SoldierBrain : MonoBehaviour
         if (glint.enabled != show) glint.enabled = show;
         if (glintLight.enabled != show) glintLight.enabled = show;
         if (!show) return;
-        glintLight.intensity = 2f + 6f * strength * pulse;
+        glintLight.intensity = 0.05f + 0.2f * strength * pulse;
         float s = (0.6f + 0.8f * strength) * pulse;
         glint.transform.position = (head ? head.position : EyePos) + transform.forward * 0.35f;
         glint.transform.localScale = BaseGlintScale() * s;

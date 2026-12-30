@@ -43,6 +43,18 @@ public class ArmoryItem
     public string[] paint;
     /// <summary>Kalibre: Resources/Models/Ammo altındaki mermi modellerinin ön adı ("rifle_308" → rifle_308_bullet).</summary>
     public string ammo = "rifle_308";
+    /// <summary>Yeni nesil modeller: Resources/Arsenal/Built altındaki prefabın adı. Boşsa WeaponModels'taki model.</summary>
+    public string model;
+    /// <summary>Dürbüne geçiş süresi (sn).</summary>
+    public float ads = 0.18f;
+    /// <summary>Denge: büyükse dürbün daha az sallanır ve daha çabuk oturur.</summary>
+    public float stability = 1f;
+    /// <summary>Peş peşe atışta her merminin eklediği sapma (derece).</summary>
+    public float burstSpread;
+    /// <summary>Susturucusu namluya gömülü: ayrıca susturucu takılmaz.</summary>
+    public bool integralSuppressor;
+    /// <summary>Kredi yetmez: son rütbe ve bitmiş hikâye de gerekir.</summary>
+    public bool legendary;
 
     // ---- Dürbün ----
     public float[] magnifications;
@@ -109,6 +121,63 @@ public static class Armory
             description = "Neredeyse sessiz (~10 m). Yavaş ve kavisli uçan oklar hedefe saplanır. Tek atış, susturucu gerekmez.",
             weight = 3.2f, muzzleVelocity = 150f, damage = 130f, magazine = 1, reserve = 20, reloadTime = 1.7f, fireCooldown = 0.2f,
             boltAction = false, recoil = 0.35f, noise = 0.06f, windEffect = 1.3f, gravityScale = 0.5f, tint = new Color(0.55f, 0.42f, 0.3f)
+        },
+
+        new ArmoryItem
+        {
+            id = "rifle_karakulak", model = "Karakulak", name = "KARAKULAK K-17", category = ArmoryCategory.Weapon, cost = 4200,
+            description = "Yarı otomatik nişancı tüfeği. VIPER kadar hızlı değil ama daha dengeli: seri atışta az dağılır.",
+            style = WeaponStyle.SemiAuto, boltAction = false, burstSpread = 0.2f, weight = 5.4f,
+            muzzleVelocity = 660f, damage = 78f, headMultiplier = 1.4f, magazine = 10, reserve = 40, reloadTime = 2.4f, fireCooldown = 0.32f,
+            recoil = 0.72f, noise = 0.95f, windEffect = 1.05f, stability = 1.1f, ads = 0.19f
+        },
+        new ArmoryItem
+        {
+            id = "rifle_viper", model = "Viper", name = "VIPER X7", category = ArmoryCategory.Weapon, cost = 5500,
+            description = "Hızlı takip atışları için yarı otomatik. Peş peşe ateş ettikçe sapması artar.",
+            style = WeaponStyle.SemiAuto, boltAction = false, burstSpread = 0.41f, weight = 5.6f,
+            muzzleVelocity = 680f, damage = 85f, headMultiplier = 1.3f, magazine = 12, reserve = 36, reloadTime = 2.68f, fireCooldown = 0.265f,
+            recoil = 0.88f, noise = 1.02f, windEffect = 1.15f, stability = 0.77f, ads = 0.175f
+        },
+        new ArmoryItem
+        {
+            id = "rifle_raven", model = "Raven", name = "RAVEN SCOUT", category = ArmoryCategory.Weapon, cost = 6500,
+            description = "Kısa ve hafif: en hızlı nişan, hızlı koşu. Dürbünde daha çok sallanır.",
+            weight = 3.6f, boltRate = 1.2f,
+            muzzleVelocity = 720f, damage = 105f, magazine = 6, reserve = 24, reloadTime = 2.23f, fireCooldown = 0.73f,
+            recoil = 1.06f, noise = 0.97f, windEffect = 1.03f, stability = 0.72f, ads = 0.115f
+        },
+        new ArmoryItem
+        {
+            id = "rifle_phantom", model = "Phantom", name = "PHANTOM S", category = ArmoryCategory.Weapon, cost = 7500,
+            description = "Susturucusu namluya gömülü: atışı ~30 m'den duyulur, alev çıkarmaz. Mermisi rüzgâra duyarlı.",
+            integralSuppressor = true, weight = 6f,
+            muzzleVelocity = 590f, damage = 115f, magazine = 5, reserve = 25, reloadTime = 2.7f, fireCooldown = 0.94f,
+            recoil = 0.76f, noise = 0.165f, windEffect = 1.24f, stability = 1.05f, ads = 0.21f
+        },
+        new ArmoryItem
+        {
+            id = "rifle_glacier", model = "Glacier", name = "GLACIER .338", category = ArmoryCategory.Weapon, cost = 11000,
+            description = "Çok uzun menzil ve en az salınım. Nişan alması yavaş, taşıması ağır.",
+            ammo = "rifle_338", style = WeaponStyle.HeavyPenetrator, penetration = 0.5f, weight = 7.9f, boltRate = 0.9f,
+            muzzleVelocity = 820f, damage = 175f, magazine = 5, reserve = 20, reloadTime = 3.16f, fireCooldown = 1.29f,
+            recoil = 1.42f, noise = 1.3f, windEffect = 0.49f, stability = 1.55f, ads = 0.29f
+        },
+        new ArmoryItem
+        {
+            id = "rifle_behemoth", model = "Behemoth", name = "BEHEMOTH .50", category = ArmoryCategory.Weapon, cost = 15000,
+            description = "En yüksek tek atış hasarı, kalın duvarları deler. İki mermi, uzun doldurma, çok ağır.",
+            ammo = "rifle_50", style = WeaponStyle.HeavyPenetrator, penetration = 1.35f, weight = 14.5f, boltRate = 0.8f,
+            muzzleVelocity = 800f, damage = 310f, magazine = 2, reserve = 14, reloadTime = 4.6f, fireCooldown = 2.24f,
+            recoil = 2.3f, noise = 1.85f, windEffect = 0.72f, stability = 0.92f, ads = 0.39f
+        },
+        new ArmoryItem
+        {
+            id = "rifle_eclipse", model = "Eclipse", name = "ECLIPSE X1", category = ArmoryCategory.Weapon, cost = 25000,
+            description = "En hızlı mermi, kalan mermiyi gösteren ekran. Son rütbe ve bitmiş hikâye ister.",
+            legendary = true, ammo = "rifle_338", style = WeaponStyle.HeavyPenetrator, penetration = 0.74f, weight = 9f, boltRate = 0.9f,
+            muzzleVelocity = 950f, damage = 210f, magazine = 5, reserve = 20, reloadTime = 3.85f, fireCooldown = 1.48f,
+            recoil = 1.57f, noise = 1.24f, windEffect = 0.43f, stability = 1.43f, ads = 0.32f
         },
 
         // ---------------- Dürbünler ----------------
@@ -243,11 +312,27 @@ public static class Progression
         return item != null && (item.cost == 0 || PlayerPrefs.GetInt(OwnedPrefix + id, 0) == 1);
     }
 
-    /// <summary>Satın alır (kredi yetmiyorsa false).</summary>
+    /// <summary>Kredi dışındaki şartlar tamam mı? (Efsanevi silah: son rütbe + bitmiş hikâye.)</summary>
+    public static bool Eligible(ArmoryItem item)
+    {
+        if (item == null) return false;
+        if (!item.legendary) return true;
+        return Career.Level >= Career.MaxLevel && StoryDone() == LevelCatalog.Count;
+    }
+
+    /// <summary>Kaç hikâye bölümü gerçekten bitirildi?</summary>
+    public static int StoryDone()
+    {
+        int done = 0;
+        foreach (LevelInfo level in LevelCatalog.Levels) if (LevelProgress.IsCompleted(level.id)) done++;
+        return done;
+    }
+
+    /// <summary>Satın alır (kredi yetmiyorsa ya da kilitliyse false).</summary>
     public static bool Buy(string id)
     {
         ArmoryItem item = Armory.Get(id);
-        if (item == null || Owns(id) || Credits < item.cost) return false;
+        if (!Eligible(item) || Owns(id) || Credits < item.cost) return false;
         PlayerPrefs.SetInt(CreditsKey, Credits - item.cost);
         PlayerPrefs.SetInt(OwnedPrefix + id, 1);
         // Yeni alınan tüfek/dürbün otomatik seçilir, susturucu takılır
@@ -307,6 +392,7 @@ public static class Progression
             recoilMultiplier = 1f,
             damageMultiplier = 1f
         };
+        if (l.weapon != null) l.swayMultiplier /= l.weapon.stability;
         Career.ApplyTo(ref l);
         return l;
     }

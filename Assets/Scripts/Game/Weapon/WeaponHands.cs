@@ -38,6 +38,24 @@ public class WeaponHands
         // Tabanca: kök namlu ağzında; nişan alırken sol el, sağ elin parmaklarını soldan ve önden sarar
         [Sidearm] = new Grip { right = V(0f, -72f, -165f), left = V(-4f, -88f, -146f), leftRot = Quaternion.LookRotation(new Vector3(0f, 1f, -0.3f), new Vector3(0.82f, 0f, -0.57f)), curl = 0.7f, half = 0.036f, magazine = V(0f, -130f, -165f), bolt = V(0f, -72f, -165f), travel = 0f, sidearm = true },
     };
+    // Arsenal modelleri aynı gövdeyi paylaşır; kabza eğimi ve el kundağının boyu değişir
+    static readonly Dictionary<string, (float pitch, float gripZ, float leftZ, float leftY)> rigGrips = new Dictionary<string, (float, float, float, float)>
+    {
+        ["Viper"] = (-22f, -224f, 120f, 15f), ["Phantom"] = (-28f, -226f, 85f, 14f), ["Raven"] = (-34f, -230f, 75f, 15f),
+        ["Glacier"] = (-12f, -218f, 130f, 11f), ["Behemoth"] = (-10f, -216f, 140f, 6f), ["Eclipse"] = (-14f, -220f, 130f, 12f),
+        ["Karakulak"] = (-22f, -224f, 130f, 14f),
+    };
+
+    static Grip RigGrip(string model, ArsenalRig rig)
+    {
+        if (!rig || model == null || !rigGrips.TryGetValue(model, out var g)) return null;
+        Bounds mag = rig.PartBounds(rig.magazine);
+        return new Grip
+        {
+            right = V(0f, -70f, g.gripZ), rightPitch = g.pitch, left = V(0f, g.leftY, g.leftZ), curl = 0.7f, half = 0.027f,
+            magazine = new Vector3(0f, Mathf.Min(mag.min.y + 0.05f, -0.045f), mag.center.z), bolt = V(34f, 34f, -210f), travel = 0.045f
+        };
+    }
     public const string Sidearm = "sidearm";
     const float AxisHeight = 0.027f;    // sürgünün döndüğü eksen (namlu yüksekliği)
     static Vector3 V(float x, float y, float z) => new Vector3(x, y, z) * 0.001f;
@@ -57,9 +75,11 @@ public class WeaponHands
 
     /// <param name="root">Silah modelinin kökü (WeaponModels.Root)</param>
     /// <param name="eye">Silahın bağlı olduğu kamera uzayı (silahın üst objesi)</param>
-    public static WeaponHands Attach(Transform root, Transform eye, string weaponId, Color sleeve)
+    public static WeaponHands Attach(Transform root, Transform eye, string weaponId, Color sleeve, ArsenalRig rig = null)
     {
-        if (!root || !eye || weaponId == null || !grips.TryGetValue(weaponId, out Grip grip)) return null;
+        if (!root || !eye || weaponId == null) return null;
+        Grip grip = rig ? RigGrip(Armory.Get(weaponId)?.model, rig) : grips.TryGetValue(weaponId, out Grip known) ? known : null;
+        if (grip == null) return null;
         GameObject prefab = ModelLibrary.Load("Hands/hands");
         if (!prefab) return null;
 
@@ -172,8 +192,10 @@ public class WeaponHands
 
     /// <summary>Silah yerine konduktan sonra, her karede.</summary>
     /// <summary>Modelin gerçek sürgü kolunun ucu (kök uzayında).</summary>
-    public void SetBolt(Vector3 knob) => boltKnob = knob;
+    /// <param name="straight">Kol kalkmadan düz geri çekiliyor</param>
+    public void SetBolt(Vector3 knob, bool straight) { boltKnob = knob; straightBolt = straight; }
     Vector3? boltKnob;
+    bool straightBolt;
 
     /// <param name="boltTime">Sürgü çevriminin zamanı (WeaponBolt.Clock; eksi = başlamasına kalan, NaN = yok)</param>
     /// <param name="boltTravel">Modelde ayrı duran sürgü kolunun yolu; 0 ise kol hareket etmiyor</param>
@@ -190,7 +212,7 @@ public class WeaponHands
             float reach = Ease((boltTime + 0.17f) / 0.17f) * (1f - Ease((boltTime - 0.47f) / 0.13f));
             float pull = WeaponBolt.OpennessAt(boltTime);
             Vector3 knob = boltKnob ?? grip.bolt;
-            if (boltTravel > 0f)
+            if (boltTravel > 0f && !straightBolt)
             {
                 // Kol namlu ekseni etrafında kalkar: el de onunla
                 var axis = new Vector3(0f, AxisHeight, 0f);

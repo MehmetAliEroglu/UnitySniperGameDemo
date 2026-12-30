@@ -110,7 +110,7 @@ public partial class SniperGunNew
         foreach (Renderer r in sidearmRenderers) if (r.enabled != shown) r.enabled = shown;
 
         bool ready = SidearmDrawn && handsBlend <= 0f && switchBlend >= 1f && !cinematic;
-        sidearmAiming = ready && sidearmReload <= 0f && Input.GetMouseButton(1);
+        sidearmAiming = ready && sidearmReload <= 0f && (Input.GetMouseButton(1) || Pad.Aim);
 
         if (sidearmReload > 0f)
         {
@@ -130,8 +130,8 @@ public partial class SniperGunNew
         }
         else if (ready)
         {
-            if (Input.GetKeyDown(reloadKey)) ReloadSidearm();
-            else if (Input.GetMouseButtonDown(0) && Time.time >= sidearmNextFire)
+            if (Input.GetKeyDown(reloadKey) || Pad.Reload) ReloadSidearm();
+            else if ((Input.GetMouseButtonDown(0) || Pad.Fire) && Time.time >= sidearmNextFire)
             {
                 sidearmNextFire = Time.time + sidearmCooldown;
                 if (sidearmAmmo > 0) FireSidearm();
@@ -180,6 +180,7 @@ public partial class SniperGunNew
 
     void FireSidearm()
     {
+        Pad.Rumble(0.25f, 0.5f, 0.1f);
         sidearmAmmo--;
         slideClock = 0f;
         Sfx.Play2D(Sfx.SemiAutoShot, 0.8f, Random.Range(1.28f, 1.36f));

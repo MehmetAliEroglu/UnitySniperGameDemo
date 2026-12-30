@@ -222,7 +222,7 @@ public partial class MainMenu
 
             if (!owned) continue;
             string camo = Career.CamoNames[Career.SelectedCamo(w.id)];
-            Button b = UIKit.Button(card, $"KAPLAMA: {camo.ToUpperInvariant()}  →", () => { Career.CycleCamo(w.id); RefreshCareer(); }, new Vector2(270f, 46f), 15f);
+            Button b = UIKit.Button(card, $"KAPLAMA: {camo.Upper()}  →", () => { Career.CycleCamo(w.id); RefreshCareer(); }, new Vector2(270f, 46f), 15f);
             var rt = (RectTransform)b.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
             rt.pivot = new Vector2(1f, 0.5f);

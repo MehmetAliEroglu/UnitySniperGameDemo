@@ -158,7 +158,7 @@ public class CareerTracker : MonoBehaviour
             challengeLines.Add(($"Meydan okuma: {c.name}", c.rewardXp));
             if (c.rewardCredits > 0) Progression.AddCredits(c.rewardCredits);
             string reward = $"+{c.rewardXp} XP" + (c.rewardCredits > 0 ? $"  ·  +{c.rewardCredits:N0} kredi" : "");
-            MissionUI.Announce($"<color=#FFC74D>MEYDAN OKUMA: {c.name.ToUpperInvariant()}</color>\n<size=22>{c.description}  ·  {reward}</size>");
+            MissionUI.Announce($"<color=#FFC74D>MEYDAN OKUMA: {c.name.Upper()}</color>\n<size=22>{c.description}  ·  {reward}</size>");
         }
     }
 

@@ -251,22 +251,26 @@ public partial class SniperGunNew : MonoBehaviour
         // --- Nişan --- (şarjör değiştirirken dürbün kapanır)
         HandleSlots(cinematic, dtU);
         UpdateSidearm(cinematic, dtU);
-        aimInput = !cinematic && !reloading && RifleReady && Input.GetMouseButton(1);
+        aimInput = !cinematic && !reloading && RifleReady && (Input.GetMouseButton(1) || Pad.Aim);
         aimProgress = Mathf.MoveTowards(aimProgress, aimInput ? 1f : 0f, dtU / Mathf.Max(0.01f, adsTime));
         isScoped = aimInput && aimProgress >= scopeInThreshold;
         scopedTimer = isScoped ? scopedTimer + dtU : 0f;
-        CurrentSpread = SidearmDrawn ? SidearmSpread() : ComputeSpread();
+        burst = Mathf.MoveTowards(burst, 0f, Time.deltaTime * BurstRecovery);
+        CurrentSpread = SidearmDrawn ? SidearmSpread() : ComputeSpread() + burst;
         UpdateCrosshairSpread();
 
         if (model != null) model.SetCocked(ammoInMag > 0);   // arbalet: kiriş kurulu mu
         CalculateScopePosition();
+        HandleInspect(cinematic);
         HandleGunMovement();
+        if (model != null && model.Rig) model.Rig.Tick(reloading ? WeaponHands.MagazineAway(ReloadProgress) : 0f, ammoInMag);
         if (hands != null) hands.Tick(reloading, ReloadProgress, HandBoltTime, bolt ? bolt.Travel : 0f);
         HandleScopeVisuals(cinematic);
         HandleFocus(dtU);
+        HandleAimAssist(dtU);
 
         // --- Ateş ---
-        if (!cinematic && !reloading && RifleReady && Input.GetMouseButtonDown(0) && Time.time >= nextFireTime)
+        if (!cinematic && !reloading && RifleReady && (Input.GetMouseButtonDown(0) || Pad.Fire) && Time.time >= nextFireTime)
         {
             if (ammoInMag <= 0)
             {
@@ -279,6 +283,7 @@ public partial class SniperGunNew : MonoBehaviour
                 nextFireTime = Time.time + fireCooldown;
                 ammoInMag--;
                 Fire();
+                if (weaponItem != null) burst = Mathf.Min(1.5f, burst + weaponItem.burstSpread);
                 boltTimer = boltDelay / BoltRate;
                 boltSoundPlayed = !boltAction;   // yarı otomatikte sürgü sesi yok
                 if (!boltAction && bolt) bolt.Blowback();
@@ -293,6 +298,11 @@ public partial class SniperGunNew : MonoBehaviour
 
     // ---- Donanım ----
     bool loadoutApplied, wantSuppressor, boltAction = true;
+    float burst;                          // peş peşe atışla biriken sapma (derece)
+    const float BurstRecovery = 0.69f;    // saniyede geri kazanılan
+    /// <summary>Susturucusu namluya gömülü silah (ayrıca susturucu takılmaz).</summary>
+    bool IntegralSuppressor => weaponItem != null && weaponItem.integralSuppressor;
+    bool Silenced => HasSuppressor || IntegralSuppressor;
     ArmoryItem weaponItem;
     WeaponModels model;          // silahın kendi 3D modeli (null: eski M40 + ekler)
     bool hasCamo;
@@ -338,6 +348,8 @@ public partial class SniperGunNew : MonoBehaviour
             if (style != WeaponStyle.Crossbow) ModelLibrary.Load("Ammo/" + ammo + "_bullet");   // ilk atışta takılma olmasın
             if (style != WeaponStyle.Crossbow) ModelLibrary.Load("Ammo/" + ammo + "_casing");
             weaponItem = l.weapon;
+            adsTime = l.weapon.ads;
+            scopeSettleTime /= l.weapon.stability;
             gunshotNoiseRadius *= l.weapon.noise;
             suppressedNoiseRadius *= l.weapon.noise;
             weaponTint = l.weapon.tint;
@@ -379,7 +391,7 @@ public partial class SniperGunNew : MonoBehaviour
         if (fwd.sqrMagnitude < 0.01f) return;
         Vector3 origin = muzzlePoint.position + fwd.normalized * 0.9f + Vector3.up * 0.5f;
         if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 2.5f, ~(1 << 2), QueryTriggerInteraction.Ignore)) return;
-        ImpactFX.GroundPuff(hit.point, hit.normal, HasSuppressor ? 0.45f : (style == WeaponStyle.HeavyPenetrator ? 1.6f : 1f));
+        ImpactFX.GroundPuff(hit.point, hit.normal, Silenced ? 0.45f : (style == WeaponStyle.HeavyPenetrator ? 1.6f : 1f));
     }
 
     /// <summary>Şu an bir atışın duyulma yarıçapı (susturucu ve ses maskesi dahil).</summary>
@@ -452,7 +464,7 @@ public partial class SniperGunNew : MonoBehaviour
     void HandleTagging(bool cinematic)
     {
         if (cinematic || !aimInput || !playerCamera) return;
-        if (!Input.GetKeyDown(tagKey) && !Input.GetMouseButtonDown(2)) return;
+        if (!Input.GetKeyDown(tagKey) && !Input.GetMouseButtonDown(2) && !Pad.Tag) return;
 
         Transform cam = playerCamera.transform;
         float maxAngle = Mathf.Max(1.2f, playerCamera.fieldOfView * 0.08f);
@@ -495,6 +507,33 @@ public partial class SniperGunNew : MonoBehaviour
         }
         return true;
     }
+
+    float assistTimer, assistTarget = 1f;
+
+    /// <summary>Kol için nişan yardımı: görünen bir düşmanın üstünden geçerken dönüş yavaşlar. Nişangâhı kendisi çekmez.</summary>
+    void HandleAimAssist(float dtU)
+    {
+        bool on = Pad.Active && GameSettings.AimAssist && (isScoped || sidearmAiming) && playerCamera;
+        assistTimer -= dtU;
+        if (!on) assistTarget = 1f;
+        else if (assistTimer <= 0f)
+        {
+            assistTimer = 0.07f;
+            assistTarget = 1f;
+            Transform cam = playerCamera.transform;
+            float reach = Mathf.Max(0.3f, playerCamera.fieldOfView * 0.05f);
+            foreach (SoldierBrain b in SoldierBrain.All)
+            {
+                if (!b || !b.Head || !b.TryGetComponent(out EnemyHealth e) || e.IsDead) continue;
+                Vector3 head = b.Head.position, chest = head - Vector3.up * 0.45f;
+                float angle = Mathf.Min(Vector3.Angle(cam.forward, head - cam.position), Vector3.Angle(cam.forward, chest - cam.position));
+                if (angle > reach || !CanSee(cam.position, head, e)) continue;
+                assistTarget = 0.5f;
+                break;
+            }
+        }
+        Pad.AimFriction = Mathf.MoveTowards(Pad.AimFriction, assistTarget, dtU * 5f);
+    }
     #endregion
 
     // ------------------------------------------------------------------
@@ -503,8 +542,8 @@ public partial class SniperGunNew : MonoBehaviour
         if (cinematic || zeroDistances == null || zeroDistances.Length == 0) return;
 
         int step = 0;
-        if (Input.GetKeyDown(zeroUpKey) || Input.GetKeyDown(KeyCode.PageUp)) step = 1;
-        else if (Input.GetKeyDown(zeroDownKey) || Input.GetKeyDown(KeyCode.PageDown)) step = -1;
+        if (Input.GetKeyDown(zeroUpKey) || Input.GetKeyDown(KeyCode.PageUp) || (aimInput && Pad.Right)) step = 1;
+        else if (Input.GetKeyDown(zeroDownKey) || Input.GetKeyDown(KeyCode.PageDown) || (aimInput && Pad.Left)) step = -1;
 
         if (step != 0)
         {
@@ -536,7 +575,7 @@ public partial class SniperGunNew : MonoBehaviour
         _ = Magnification; // zoomIndex'i ilk kez ayarlar
         // Tekerlek yukarı = yakınlaştır, aşağı = uzaklaştır
         float scroll = Input.mouseScrollDelta.y;
-        int step = scroll > 0.1f ? 1 : scroll < -0.1f ? -1 : 0;
+        int step = scroll > 0.1f || Pad.Up ? 1 : scroll < -0.1f || Pad.DownArrow ? -1 : 0;
         if (step == 0) return;
         int next = Mathf.Clamp(zoomIndex + step, 0, magnifications.Length - 1);
         if (next == zoomIndex) return;
@@ -567,7 +606,7 @@ public partial class SniperGunNew : MonoBehaviour
             if (autoReloadTimer <= 0f) TryReload();
         }
 
-        if (!cinematic && RifleReady && Input.GetKeyDown(reloadKey)) TryReload();
+        if (!cinematic && RifleReady && (Input.GetKeyDown(reloadKey) || Pad.Reload)) TryReload();
 
         if (reloading)
         {
@@ -672,6 +711,7 @@ public partial class SniperGunNew : MonoBehaviour
             targetRot = new Vector3(-1.5f * bolt.Openness, -2f * bolt.Openness, 7f * bolt.Lift) * (1f - t);
             targetPos = new Vector3(-0.012f * bolt.Lift, -0.012f * bolt.Lift, -0.02f * bolt.Openness) * (1f - t);
         }
+        else InspectPose(out targetPos, out targetRot);
         float k = 1f - Mathf.Exp(-22f * Time.deltaTime);
         reloadPos = Vector3.Lerp(reloadPos, targetPos, k);
         reloadRot = Vector3.Lerp(reloadRot, targetRot, k);
@@ -758,7 +798,7 @@ public partial class SniperGunNew : MonoBehaviour
     void HandleFocus(float dtU)
     {
         if (focusEnergy < 0f) focusEnergy = focusDuration;
-        bool wantFocus = isScoped && Input.GetKey(slowMotionScopeKey) && !focusLocked && focusEnergy > 0f;
+        bool wantFocus = isScoped && (Input.GetKey(slowMotionScopeKey) || Pad.Focus) && !focusLocked && focusEnergy > 0f;
 
         // Enerji: odaklanırken gerçek zamanda azalır, bırakınca yavaşça dolar
         if (wantFocus) focusEnergy = Mathf.Max(0f, focusEnergy - dtU);
@@ -863,8 +903,10 @@ public partial class SniperGunNew : MonoBehaviour
 
     void Fire()
     {
+        if (style == WeaponStyle.Crossbow) Pad.Rumble(0.15f, 0.4f, 0.12f);
+        else Pad.Rumble(style == WeaponStyle.HeavyPenetrator ? 1f : 0.7f, 0.7f, style == WeaponStyle.HeavyPenetrator ? 0.34f : 0.22f);
         if (style == WeaponStyle.Crossbow) Sfx.Play2D(Sfx.CrossbowShot, 0.9f, Random.Range(0.95f, 1.05f));
-        else if (HasSuppressor) Sfx.Play2D(Sfx.SuppressedShot, 0.9f, Random.Range(0.95f, 1.05f));
+        else if (Silenced) Sfx.Play2D(Sfx.SuppressedShot, 0.9f, Random.Range(0.95f, 1.05f));
         else if (shootSfx) shootSfx.Play();
         else
         {
@@ -874,8 +916,14 @@ public partial class SniperGunNew : MonoBehaviour
             float pitch = style == WeaponStyle.HeavyPenetrator && penetration >= 1f ? 0.88f : 1f;
             Sfx.Play2D(shot, 1f, pitch * Random.Range(0.97f, 1.03f));
         }
-        if (muzzleFlash && !HasSuppressor && style != WeaponStyle.Crossbow) muzzleFlash.Play();
-        if (flash) flash.Play(FlashPower, !(hideGunWhenScoped && isScoped), HasSuppressor);
+        if (model != null && model.Rig)
+        {
+            // Gerçek kayıtların altına silahın kendi tınısı
+            Sfx.Play2D(Silenced ? model.Rig.quiet : model.Rig.fire, 0.3f, Random.Range(0.97f, 1.03f));
+            model.Rig.PullTrigger();
+        }
+        if (muzzleFlash && !Silenced && style != WeaponStyle.Crossbow) muzzleFlash.Play();
+        if (flash) flash.Play(FlashPower, !(hideGunWhenScoped && isScoped), Silenced);
         if (!boltAction && style != WeaponStyle.Crossbow) EjectCasing();      // yarı otomatik: her atışta kovan
         ProneMuzzleDust();
 

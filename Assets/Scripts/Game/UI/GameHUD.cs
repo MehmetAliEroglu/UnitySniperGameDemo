@@ -249,7 +249,7 @@ public class GameHUD : MonoBehaviour
 
     void OnScore(string label, int points)
     {
-        TextMeshProUGUI line = UIKit.Text(feed, $"{label.ToUpperInvariant()}  <color=#FFC74D>+{points}</color>", 22f, Color.white,
+        TextMeshProUGUI line = UIKit.Text(feed, $"{label.Upper()}  <color=#FFC74D>+{points}</color>", 22f, Color.white,
             TextAlignmentOptions.Center, true);
         line.rectTransform.sizeDelta = new Vector2(700f, 30f);
         line.outlineWidth = 0.12f;
@@ -557,11 +557,11 @@ public class GameHUD : MonoBehaviour
 
         breathArc.Set(player.BreathNormalized, player.IsOutOfBreath ? UIKit.Red : BreathColor, dt);
         breathLabel.text = "<color=#8CD9FF>NEFES</color>\n<size=15><color=#D8D8D8>" +
-                           (player.IsOutOfBreath ? "nefessiz" : player.IsHoldingBreath ? "tutuluyor" : "[Shift] tut") + "</color></size>";
+                           (player.IsOutOfBreath ? "nefessiz" : player.IsHoldingBreath ? "tutuluyor" : Pad.Tip("[Shift] tut", "[{LB}] tut")) + "</color></size>";
 
         focusArc.Set(gun.FocusNormalized, gun.IsFocusLocked ? new Color(0.6f, 0.5f, 0.3f) : UIKit.Gold, dt);
         focusLabel.text = "<color=#FFC74D>ODAK</color>\n<size=15><color=#D8D8D8>" +
-                          (gun.IsFocusLocked ? "doluyor" : gun.IsFocusing ? "ağır çekim" : "[F] yavaşlat") + "</color></size>";
+                          (gun.IsFocusLocked ? "doluyor" : gun.IsFocusing ? "ağır çekim" : Pad.Tip("[F] yavaşlat", "[{RB}] yavaşlat")) + "</color></size>";
     }
 
     void UpdateBallistics(bool cinematic)
@@ -584,11 +584,11 @@ public class GameHUD : MonoBehaviour
             }
             if (gun.SidearmDrawn || gun.HandsFree)
             {
-                hipReadout.text = StanceText(true) + $"<color=#FFFFFF>{gun.ActiveName.ToUpperInvariant()}</color>";
+                hipReadout.text = StanceText(true) + $"<color=#FFFFFF>{gun.ActiveName.Upper()}</color>";
                 return;
             }
             hipReadout.text = StanceText(true) +
-                              (string.IsNullOrEmpty(gun.WeaponName) ? "" : $"<color=#FFFFFF>{gun.WeaponName.ToUpperInvariant()}</color>   ·   ") +
+                              (string.IsNullOrEmpty(gun.WeaponName) ? "" : $"<color=#FFFFFF>{gun.WeaponName.Upper()}</color>   ·   ") +
                               $"SIFIR {Mathf.RoundToInt(gun.ZeroDistance)} m   ·   RÜZGÂR {windText}" +
                               (gun.HasSuppressor ? "   ·   <color=#8FD3FF>SUSTURUCU</color>" : "");
             return;
@@ -646,7 +646,7 @@ public class GameHUD : MonoBehaviour
             string n = gun.SlotName(i);
             if (n == null) continue;
             if (text != "") text += "   ";
-            text += i == gun.ActiveSlot ? $"<color=#FFC74D>{i} {n.ToUpperInvariant()}</color>" : $"{i} {n}";
+            text += i == gun.ActiveSlot ? $"<color=#FFC74D>{i} {n.Upper()}</color>" : $"{i} {n}";
         }
         return text;
     }

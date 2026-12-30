@@ -54,6 +54,27 @@ public static class GameSettings
         set => PlayerPrefs.SetInt(InvertKey, value ? 1 : 0);
     }
 
+    // ---- Oyun kolu ----
+    /// <summary>Kol dönüş hızı çarpanı.</summary>
+    public static float PadSensitivity
+    {
+        get => PlayerPrefs.GetFloat("settings_pad_sens", 1f);
+        set => PlayerPrefs.SetFloat("settings_pad_sens", Mathf.Clamp(value, 0.3f, 2.5f));
+    }
+
+    /// <summary>Kolla nişan alırken düşmanın üstünde dönüş yavaşlasın.</summary>
+    public static bool AimAssist
+    {
+        get => PlayerPrefs.GetInt("settings_pad_assist", 1) == 1;
+        set => PlayerPrefs.SetInt("settings_pad_assist", value ? 1 : 0);
+    }
+
+    public static bool Vibration
+    {
+        get => PlayerPrefs.GetInt("settings_pad_rumble", 1) == 1;
+        set => PlayerPrefs.SetInt("settings_pad_rumble", value ? 1 : 0);
+    }
+
     public static void Save() => PlayerPrefs.Save();
 
     /// <summary>Ayarları oyuncuya uygular.</summary>

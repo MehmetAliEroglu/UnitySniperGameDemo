@@ -70,8 +70,17 @@ public class MissionUI : MonoBehaviour
         Sfx.PlayUI(Sfx.TagPing, 0.45f);
     }
 
+    /// <summary>Kolun bağlantısı kesildi: oyun duraklar (konsolların da şartı).</summary>
+    void OnPadLost()
+    {
+        if (!mission || !mission.IsPlaying || resultShown || GameTime.Paused) return;
+        SetPaused(true);
+        pauseNote.text = $"<color={RedHex}>Oyun kolunun bağlantısı kesildi</color>";
+    }
+
     void OnDestroy()
     {
+        Pad.Lost -= OnPadLost;
         if (current == this) current = null;
         if (!mission) return;
         mission.ObjectivesChanged -= RefreshObjectives;
@@ -97,6 +106,7 @@ public class MissionUI : MonoBehaviour
         mission.ObjectivesChanged += RefreshObjectives;
         mission.ObjectiveResolved += OnObjectiveResolved;
         mission.MissionEnded += ShowResult;
+        Pad.Lost += OnPadLost;
 
         briefingTimer = mission.briefingDuration;
         RefreshObjectives();
@@ -128,7 +138,8 @@ public class MissionUI : MonoBehaviour
         label.characterSpacing = 12f;
         var title = UIKit.Text(root, mission.missionTitle, 46f, Color.white, TextAlignmentOptions.Center, true);
         title.fontStyle = FontStyles.Bold | FontStyles.UpperCase;
-        var body = UIKit.Text(root, mission.briefing, 23f, new Color(0.88f, 0.88f, 0.88f), TextAlignmentOptions.Center);
+        var body = UIKit.Text(root, "", 23f, new Color(0.88f, 0.88f, 0.88f), TextAlignmentOptions.Center);
+        Pad.Prompt(body, mission.briefing ?? "");
         body.gameObject.SetActive(!string.IsNullOrEmpty(mission.briefing));
     }
 
@@ -159,22 +170,30 @@ public class MissionUI : MonoBehaviour
         UIKit.VerticalLayout(card.gameObject, 40, 14f, TextAnchor.UpperCenter);
 
         UIKit.Text(card, "DURAKLATILDI", 44f, UIKit.Gold, TextAlignmentOptions.Center, true);
-        UIKit.Text(card, mission.missionTitle, 22f, UIKit.TextDim, TextAlignmentOptions.Center);
+        pauseNote = UIKit.Text(card, mission.missionTitle, 22f, UIKit.TextDim, TextAlignmentOptions.Center);
 
         UIKit.Button(card, "DEVAM ET", () => SetPaused(false), new Vector2(540f, 62f));
         UIKit.Button(card, "YENİDEN BAŞLA", () => { SetPaused(false); mission.RestartLevel(); }, new Vector2(540f, 62f));
         UIKit.Button(card, "ANA MENÜ", () => { SetPaused(false); mission.LoadMainMenu(); }, new Vector2(540f, 62f));
 
-        var help = UIKit.Text(card,
+        var help = UIKit.Text(card, "", 18f, UIKit.TextDim, TextAlignmentOptions.Center);
+        Pad.Prompt(help,
             $"<color={GoldHex}>KONTROLLER</color>\n" +
             "WASD hareket  ·  Shift koş  ·  C eğil  ·  Z yüzüstü yat (iki ayak)  ·  Boşluk zıpla\n" +
             "Sağ tık dürbün  ·  Shift (dürbünde) nefes tut  ·  F odaklan\n" +
-            "Sol tık ateş  ·  R şarjör  ·  1 tüfek  ·  2 tabanca  ·  3 boş el (en hızlı koşu)  ·  B mermi kamerası  ·  M harita\n" +
+            "Sol tık ateş  ·  R şarjör  ·  1 tüfek  ·  2 tabanca  ·  3 boş el (en hızlı koşu)  ·  I silahı incele  ·  B mermi kamerası  ·  M harita\n" +
             "Nişan alırken tekerlek: yakınlaştırma (4x-12x)  ·  Q/E: sıfırlama mesafesi\n" +
             "Dürbündeki çentikler (2, 3, 4…) o mesafede merminin düşeceği yeri gösterir, rüzgâr dahil\n" +
             "Dürbünde T / orta tık: düşmanı işaretle  ·  SES MASKESİ sırasında atışlar duyulmaz\n" +
             "Dürbünsüz atış isabetsizdir; dürbüne girince yarım saniye bekle, mermi tam nişangâha gitsin",
-            18f, UIKit.TextDim, TextAlignmentOptions.Center);
+            $"<color={GoldHex}>KONTROLLER</color>\n" +
+            "Sol çubuk hareket  ·  {L3} koş  ·  {B} eğil  ·  {B} basılı tut: yüzüstü yat  ·  {A} zıpla\n" +
+            "{LT} dürbün  ·  {RT} ateş  ·  {X} şarjör  ·  {Y} tüfek / tabanca  ·  {Y} basılı tut: boş el (en hızlı koşu)\n" +
+            "Dürbünde {LB} nefes tut  ·  {RB} odaklan  ·  {R3} düşmanı işaretle\n" +
+            "Dürbünde yön yukarı/aşağı: yakınlaştırma (4x-12x)  ·  sol/sağ: sıfırlama mesafesi\n" +
+            "Yön yukarı: silahı incele  ·  Yön sol: mermi kamerası  ·  {VIEW} harita  ·  {MENU} duraklat\n" +
+            "Dürbündeki çentikler (2, 3, 4…) o mesafede merminin düşeceği yeri gösterir, rüzgâr dahil\n" +
+            "Dürbünsüz atış isabetsizdir; dürbüne girince yarım saniye bekle, mermi tam nişangâha gitsin");
         help.lineSpacing = 10f;
     }
 
@@ -329,7 +348,8 @@ public class MissionUI : MonoBehaviour
     {
         float dt = Time.unscaledDeltaTime;
 
-        if (Input.GetKeyDown(KeyCode.Escape) && mission.IsPlaying && !resultShown && FullMapController.ClosedFrame != Time.frameCount)
+        if ((Input.GetKeyDown(KeyCode.Escape) || Pad.Pause || (paused && Pad.Back)) && mission.IsPlaying && !resultShown &&
+            FullMapController.ClosedFrame != Time.frameCount && !RangeDirector.JustClosed)
         {
             // Harita gibi başka bir sistem oyunu durdurduysa Esc'e karışma
             if (paused || !GameTime.Paused) SetPaused(!paused);
@@ -364,9 +384,12 @@ public class MissionUI : MonoBehaviour
         if (resultShown) AnimateResult(dt);
     }
 
+    TextMeshProUGUI pauseNote;
+
     void SetPaused(bool value)
     {
         if (paused == value) return;
+        pauseNote.text = mission.missionTitle;
         paused = value;
         GameTime.SetPaused(value);
         pauseGroup.blocksRaycasts = value;
@@ -466,6 +489,7 @@ public class MissionUI : MonoBehaviour
         resultGroup.interactable = true;
         resultShown = true;
         resultTime = 0f;
+        UIFocus.Reset(0.9f, nextButton.gameObject.activeSelf ? nextButton : null);    // son atışın tuşu düğmeye basmasın
         starsAnnounced = 0;
         foreach (Image s in stars) s.transform.localScale = Vector3.zero;
         ShowCareer();

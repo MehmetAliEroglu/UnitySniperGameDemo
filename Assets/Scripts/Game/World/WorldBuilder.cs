@@ -23,6 +23,10 @@ public static class WorldBuilder
             case WorldTheme.Survival: SurvivalArena(kit, layout, preview); break;
             case WorldTheme.Range: ShootingRange(kit, layout, preview); break;
             case WorldTheme.Frontier: FrontierBuilder.Build(seed, kit, layout); break;
+            case WorldTheme.SilentValley:
+                SilentValleyWorld.Populate(kit, layout, preview);
+                if (!preview) Boundaries(kit, -1000f, 1000f, -1000f, 1000f, 550f);
+                break;
             default: Training(kit, layout); break;
         }
 
@@ -179,7 +183,7 @@ public static class WorldBuilder
 
     // =====================================================================
     #region Çöl Karakolu
-    static SoldierStyle DesertStyle() => new SoldierStyle
+    internal static SoldierStyle DesertStyle() => new SoldierStyle
     {
         uniform = new Color(0.62f, 0.54f, 0.4f),
         vest = new Color(0.45f, 0.4f, 0.3f),
@@ -880,42 +884,34 @@ public static class WorldBuilder
     #region Atış poligonu
     static void ShootingRange(WorldKit k, WorldLayout L, bool preview)
     {
-        Color grass = new Color(0.47f, 0.55f, 0.33f), dirt = new Color(0.55f, 0.45f, 0.33f), concrete = new Color(0.62f, 0.61f, 0.58f);
-        Color wood = new Color(0.45f, 0.33f, 0.22f), bags = new Color(0.6f, 0.55f, 0.42f), roof = new Color(0.3f, 0.32f, 0.3f);
+        Color dirt = new Color(0.55f, 0.45f, 0.33f), concrete = new Color(0.62f, 0.61f, 0.58f);
+        Color wood = new Color(0.45f, 0.33f, 0.22f), bags = new Color(0.6f, 0.55f, 0.42f);
 
-        // 1000 m'yi taşıyan geniş zemin + uzak tepeler
-        k.Box(V(0f, -1f, 520f), V(1700f, 2f, 1900f), grass, 0f, true, null, true, 0.1f);
+        // Arazi, orman ve tepeler hazır yerleşimden gelir
+        HighlandsStream art = HighlandsStream.Build(k.root, preview, V(0f, 4f, 200f));
         Boundaries(k, -120f, 420f, -40f, 1160f);
-        for (int i = 0; i < 26; i++)
-        {
-            float x = k.Range(-900f, 1100f), z = k.Range(1250f, 1450f);
-            float hh = k.Range(60f, 160f);
-            k.Sphere(V(x, 0f, z), V(k.Range(160f, 300f), hh * 2f, k.Range(120f, 200f)), k.Vary(new Color(0.42f, 0.5f, 0.42f), 0.04f), false);
-        }
-        foreach (float side in new[] { -1f, 1f })
-            for (int i = 0; i < 9; i++)
-            {
-                float z = 80f + i * 130f;
-                float x = side < 0f ? -260f - k.Range(0f, 80f) : 640f + k.Range(0f, 80f);
-                k.Sphere(V(x, 0f, z), V(k.Range(120f, 220f), k.Range(50f, 110f), k.Range(120f, 200f)), k.Vary(new Color(0.42f, 0.5f, 0.42f), 0.04f), false);
-            }
+        // Eski uzak tepelerin tükettiği rastgele sayılar: sağdaki siperlerin yerleri değişmesin
+        for (int i = 0; i < 26 * 6 + 18 * 5; i++) k.Range(0f, 1f);
 
         // ---- Atış hattı: yükseltilmiş beton platform, gölgelik, masalar ----
         float ph = 2.2f;
         k.Box(V(0f, ph * 0.5f, 0f), V(28f, ph, 9f), concrete);
         k.Stairs(V(-9f, 0f, -4.5f - Mathf.Ceil(ph / 0.4f) * 0.5f), 0f, ph, 3f, concrete * 0.9f);
-        foreach (float x in new[] { -13f, 13f })
-            foreach (float z in new[] { -4f, 4f })
-                k.BoxOnGround(V(x, ph, z), V(0.25f, 3.4f, 0.25f), wood, 0f, false);
-        k.Box(V(0f, ph + 3.5f, 0f), V(28.5f, 0.15f, 9.5f), roof, 0f, false);
+        art.Place("Platform", Vector3.zero);
+        art.Place("Canopy", Vector3.up * ph);
         for (int i = -2; i <= 2; i++)
         {
-            k.BoxOnGround(V(i * 5f, ph, 3.2f), V(1.6f, 0.9f, 0.9f), wood);           // atış masası
+            k.BoxOnGround(V(i * 5f, ph, 3.2f), V(1.6f, 0.9f, 0.9f), wood);           // atış masası (çarpışma)
+            art.Place("Desk", V(i * 5f, ph, 3.2f));
         }
         foreach (float x in new[] { -7.2f, -2.5f, 2.5f, 7.2f })   // yatma minderleri masaların ARASINDA: önleri açık
-            k.Box(V(x, ph + 0.02f, 3.1f), V(1.2f, 0.04f, 2.2f), new Color(0.2f, 0.25f, 0.2f), 0f, false);
+            art.Place("Mat", V(x, ph, 3.1f));
         k.Sandbags(V(-13f, ph, 4.3f), V(-8f, ph, 4.3f), 0.9f, bags);
         k.Sandbags(V(8f, ph, 4.3f), V(13f, ph, 4.3f), 0.9f, bags);
+        // Kutuların çarpışması kalır, görünen kısmı yeni modeller çizer (basamaklar hariç)
+        foreach (Renderer r in k.staticRoot.GetComponentsInChildren<Renderer>())
+            if (!r.name.StartsWith("Step")) r.enabled = false;
+        foreach (float x in new[] { -10.5f, 10.5f }) art.Place("Bags", V(x, ph, 4.3f));
         L.playerSpawn = V(2.5f, ph, 2.6f);
         L.playerYaw = 0f;
         Vector3 shooter = V(0f, ph + 1.5f, 3f);
@@ -929,7 +925,6 @@ public static class WorldBuilder
             Vector3 p = V(Mathf.Sin(angle) * d, 0f, Mathf.Cos(angle) * d);
             float scale = Mathf.Lerp(1f, 2.3f, (d - 100f) / 900f);
             SteelTarget.Build(k.propRoot, p, p - shooter, scale, d);
-            k.Box(p + V(0f, 0.02f, -4f * scale), V(8f * scale, 0.04f, 6f * scale), dirt, 0f, false);   // hedef önü toprak
         }
 
         // ---- Hareketli hedefler (ray) ----
@@ -937,7 +932,7 @@ public static class WorldBuilder
         {
             Vector3 c = V(-90f, 0f, d);
             Vector3 a = c + V(-22f, 0f, 0f), b = c + V(22f, 0f, 0f);
-            k.Box((a + b) * 0.5f + Vector3.up * 0.15f, V(48f, 0.3f, 0.5f), new Color(0.3f, 0.3f, 0.32f), 0f, false);   // ray
+            art.Place("Traverse", c);   // ray
             k.BoxOnGround(c + V(0f, 0f, 4f), V(54f, 2.6f, 1.6f), dirt);                                                     // arka set
             float scale = d > 400f ? 1.8f : 1.3f;
             SteelTarget t = SteelTarget.Build(k.propRoot, a, c - shooter, scale, d, false);
@@ -954,10 +949,22 @@ public static class WorldBuilder
                 Vector3 p = enemyDir * (d + k.Range(-15f, 15f)) + enemyRight * k.Range(-45f, 45f);
                 float roll = k.Range(0f, 1f);
                 if (roll < 0.35f) k.Rock(p, k.Range(1.4f, 2.8f), k.Vary(new Color(0.5f, 0.48f, 0.42f), 0.05f));
-                else if (roll < 0.6f) k.Sandbags(p - enemyRight * 2.5f, p + enemyRight * 2.5f, 1.1f, bags);
+                else if (roll < 0.6f)
+                {
+                    int first = k.staticRoot.childCount;
+                    k.Sandbags(p - enemyRight * 2.5f, p + enemyRight * 2.5f, 1.1f, bags);
+                    for (int n = first; n < k.staticRoot.childCount; n++)
+                        if (k.staticRoot.GetChild(n).TryGetComponent(out Renderer r)) r.enabled = false;
+                    art.Place("Bags", p, 34f, V(1f, 1.22f, 1f));
+                }
                 else if (roll < 0.75f) k.CrateStack(p, wood, k.Range(0f, 90f));
                 else if (roll < 0.88f) k.Truck(p, k.Range(0f, 360f), new Color(0.32f, 0.34f, 0.3f));
-                else k.House(p, V(k.Range(6f, 9f), 3.2f, k.Range(6f, 8f)), k.Range(0f, 90f), new Color(0.66f, 0.6f, 0.5f), new Color(0.4f, 0.3f, 0.25f), false);
+                else
+                {
+                    float width = k.Range(6f, 9f), depth = k.Range(6f, 8f), yaw = k.Range(0f, 90f);
+                    k.Range(0f, 1f);   // eski duvar rengi
+                    art.Place("Cottage", p, yaw, V(width / 8f, 1f, depth / 7f), true);   // içine girilebilir
+                }
             }
         }
 
@@ -993,6 +1000,14 @@ public static class WorldBuilder
                     sky = new Color(0.60f, 0.64f, 0.68f), equator = new Color(0.50f, 0.50f, 0.46f), groundAmbient = new Color(0.27f, 0.25f, 0.20f),
                     skyTint = new Color(0.52f, 0.52f, 0.50f), skyGround = new Color(0.52f, 0.50f, 0.45f), thickness = 1.15f, exposure = 1.0f
                 };
+            case WorldTheme.SilentValley:
+                return new Atmosphere
+                {
+                    sunColor = new Color(1f, 0.79f, 0.54f), sunIntensity = 1.54f, sunEuler = V(22f, -57f, 0f),
+                    fog = new Color(0.73f, 0.76f, 0.81f), fogDensity = 0.00057f,
+                    sky = new Color(0.67f, 0.73f, 0.84f), equator = new Color(0.64f, 0.57f, 0.46f), groundAmbient = new Color(0.32f, 0.29f, 0.24f),
+                    skyTint = new Color(0.50f, 0.47f, 0.50f), skyGround = new Color(0.54f, 0.47f, 0.39f), thickness = 0.95f, exposure = 1.12f
+                };
             case WorldTheme.Desert:
                 return new Atmosphere
                 {
@@ -1020,7 +1035,7 @@ public static class WorldBuilder
             case WorldTheme.Range:
                 return new Atmosphere
                 {
-                    sunColor = new Color(1f, 0.95f, 0.88f), sunIntensity = 1.3f, sunEuler = V(48f, -30f, 0f),
+                    sunColor = new Color(1f, 0.93f, 0.81f), sunIntensity = 1.36f, sunEuler = V(38f, -38f, 0f),
                     fog = new Color(0.74f, 0.8f, 0.86f), fogDensity = 0.0007f,
                     sky = new Color(0.62f, 0.72f, 0.86f), equator = new Color(0.55f, 0.6f, 0.58f), groundAmbient = new Color(0.32f, 0.34f, 0.28f),
                     skyTint = new Color(0.5f, 0.52f, 0.55f), skyGround = new Color(0.4f, 0.38f, 0.34f), thickness = 0.9f, exposure = 1.3f
@@ -1096,6 +1111,9 @@ public static class WorldBuilder
         if (skyShader)
         {
             var sky = new Material(skyShader) { name = "Sky_" + theme };
+            // Güneş diski: anahtar açıkça verilmezse derlenmiş oyunda (exe) güneş görünmüyor
+            sky.SetFloat("_SunDisk", 2f);
+            sky.EnableKeyword("_SUNDISK_HIGH_QUALITY");
             sky.SetColor("_SkyTint", a.skyTint);
             sky.SetColor("_GroundColor", a.skyGround);
             sky.SetFloat("_AtmosphereThickness", a.thickness);
