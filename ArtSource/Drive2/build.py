@@ -29,6 +29,9 @@ def vehicle(name):
             V.nodes["Spare"]["rotz"] = -90
             V.nodes["Spare"]["scale"] = .96
             V.nodes["Spare"]["maxlod"] = 3
+    elif name == "Props":
+        import props
+        props.props(V)
     else:
         import light
         getattr(light, name.lower())(V)
@@ -128,6 +131,10 @@ def aim_arms(V):
 
 
 def views(V):
+    if V.name == "Props":
+        for k, x in (("Kit", 1.15), ("Can", -1.15)):
+            V.nodes[k]["obj"].location = B.ex((x, -.5, 0)); V.nodes[k]["obj"].scale = (1.6,) * 3
+        return {"persp": ((2.2, -3.6, 1.7), (0, -.1, .92), 45)}
     d = 1 if V.name in ("Ranger", "Titan", "Nomad") else .62
     e = np.array(V.eye)
     return {
@@ -173,9 +180,10 @@ def main():
     B.build_lod0(V)
     tex = os.path.join(GAME, name)
     disp = os.path.join(WORK if mode == "preview" else GAME, name + "_Display.png")
-    display.make(disp, V.gauge[0], V.gauge[1], V.override.get("_accent", (255, 122, 32)), .86, name.upper())
+    if name != "Props":
+        display.make(disp, V.gauge[0], V.gauge[1], V.override.get("_accent", (255, 122, 32)), .86, name.upper())
     if mode == "preview":
-        M.final_special(disp)
+        M.final_special(disp if os.path.exists(disp) else None)
     if mode == "bake":
         res = int(a[4]) if len(a) > 4 else 2048
         B.unwrap_bake(V, "ext", res, tex + "_Ext")
@@ -191,11 +199,12 @@ def main():
             continue
         cam, look, lens = vs[n]
         inn = n in ("driver", "driver2", "interior", "cluster")
-        M.final_special(disp, False, (.88, .91, .9) if inn else (.42, .46, .45))
+        M.final_special(disp if os.path.exists(disp) else None, False, (.88, .91, .9) if inn else (.42, .46, .45))
         fl = cabin_light(V) if inn else None
         shot(f"{name}_{n}", cam, look, lens, spp=spp, exposure=1.2 if inn else .35)
         if fl:
             bpy.data.objects.remove(fl)
 
 
-main()
+if __name__ == "__main__":
+    main()

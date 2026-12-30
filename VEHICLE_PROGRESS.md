@@ -1,16 +1,50 @@
-# Vehicle expansion
+# Araç ve sürüş sistemi
 
-## 1 · Ranger exterior, cockpit, materials
-Five distinct Blender 4.3.2 vehicles are built from editable bevelled meshes. Every FBX was imported back into Blender and checked for UV coordinates, materials, finite geometry, named pivots and four LOD collections. Shared 2048px atlas maps supply color, tangent normal and packed metal/AO/smoothness. Original authored foley loops and one-shots are in Resources/Drive.
+Hedef: Operations modundaki prosedürel haritalar. Konvoy, silah, karakter ve hikâye görevlerinin davranışına dokunulmadı.
+**Unity Editor bu ortamda yok.** Aşağıda neyin ölçüldüğü ve neyin yalnızca yazıldığı ayrı ayrı belirtiliyor.
 
-## 2 · Drive physics
-`DriveCar` uses Rigidbody and four WheelColliders for road vehicles, with fixed-step torque, gears, ABS/TCS, anti-roll, terrain friction and suspension. The two motorcycles use their own wheel layout and balance torque. Target speeds are data values, not measured results. Vehicle damage is represented by health, engine performance, glass, lamps, tires and bonnet displacement.
+## 1 · Modeller (Blender 4.3.2, `ArtSource/Drive2`)
+Beş araç ve bakım eşyaları sıfırdan, koddan üretildi. Önceki modellerin (`ArtSource/Drive`) yerine geçtiler.
 
-## 3 · Entry and controls
-Operations V2 creates a deterministic parking plan. A 1,000 seed verification checked determinism, five vehicle types, clear spawn area and parking overlap. Runtime has a final Physics ground/obstruction check. E enters/exits after a safe-position check; WASD/Space drive, V cameras, F lights, H horn, I ignition, C rear view, J automatic/manual and Q/R gears. Fuel uses G at stations or one carried can; T repairs at a station or with the carried kit. Input System gamepad bindings are conditionally compiled.
+| Araç | Hedef hız | LOD0 / 1 / 2 / 3 üçgen |
+|---|---|---|
+| Ranger 4×4 | 145 km/sa | 285.995 / 73.765 / 10.098 / 2.123 |
+| Titan SUV | 165 km/sa | 260.594 / 69.036 / 9.415 / 2.068 |
+| Nomad Pickup | 155 km/sa | 240.519 / 68.526 / 9.390 / 1.960 |
+| Vortex ATV | 110 km/sa | 102.456 / 25.739 / 4.945 / 842 |
+| Falcon Enduro | 175 km/sa | 62.530 / 16.334 / 2.272 / 419 |
 
-## 4 · Cockpit, HUD, sound, maps
-Cockpit first-person, third-person, hood, and cinematic views, steering hands, gauges, rear camera, vehicle HUD, map markers, original motor and surface sounds, dust/water spray and pooled tracks are wired. FPS HUD, controller, weapon and camera return on exit. Setup menu is idempotent and builds five prefabs, LOD groups, mesh assets, wheel colliders and material links.
+- Ayrı parçalar kendi eksenlerinde döner: kapılar, tekerlekler, kaliperler, akslar, amortisör, direksiyon, pedallar, vites, el freni, silecekler, göstergeler, farlar, camlar.
+- Her araçta dış ve iç için ayrı renk, normal ve maske dokusu var. Bakım istasyonu, bidon ve tamir çantası `Props.fbx` içinde.
+- FBX dökümü: ölçeklenmiş veya döndürülmüş düğüm yok, tüm mesh'lerde UV var.
 
-## 5 · Verification and limits
-Blender exported and re-imported five FBX files. Four LOD mesh groups and vehicle pivots passed their checks. The deterministic parking harness passed 1,000 seeds with 10,459 vehicle placements. C# files pass a tree-sitter syntax scan. Unity Editor/PhysX is unavailable here, so prefab construction, compilation against this project, actual handling, input-system configuration and performance remain untested. Run `Tools > Sniper Game > Setup Vehicles` in Unity, then exercise operations V2 on PC. The Rider is an on-demand visual clone of the project's existing Scout rig. No AI, combat damage values or story vehicle behavior were changed.
+## 2 · Fizik (`DriveCar`, `Core/Powertrain`)
+Tork eğrisi, otomatik ve manuel vites, motor freni, diferansiyel, viraj demiri, ABS, çekiş kontrolü. Asfalt, toprak, çimen, kum, çamur, kar, buz, kaya ve su için ayrı tutuş, ses ve iz. Falcon virajda yatar ve dengesini korur.
+
+## 3 · Biniş ve kontroller
+Kapı açılır, sürücü oturur, kapı kapanır, motor çalışır (1,55 sn; ATV ve motosiklette 0,95 sn). İnişte güvenli nokta aranır.
+
+`E` bin/in · `W A S D` sür · `Boşluk` el freni · `V` kamera · `F` far · `H` korna · `I` kontak · `C` geri görüş · `J` otomatik/manuel · `Q R` vites · `G` yakıt · `T` tamir · `U` devrilen aracı düzelt. Oyun kolu da bağlı.
+
+## 4 · Haritayla bütünleşme
+Park planı tohumdan üretilir ve kaliteye bağlı değildir. Yakıt ve tamir binalardaki istasyonlardan veya taşınan bidon ve çantadan yapılır. Araçlar mini haritada ve büyük haritada görünür. Araç bozulursa görev yürüyerek tamamlanabilir.
+
+## 5 · Doğrulama
+| Kontrol | Sonuç |
+|---|---|
+| Park planı, 400 tohum | 6.505 araç, 5'ten az araçlı harita 0, ilk aracı 110 m'den uzak harita 0 |
+| Güç aktarımı, 5 araç × 9 zemin (`ArtSource/Drive2/Checks`) | geçti. PhysX yerine boylamsal model kullanır |
+| C# derleme denetimi (sahte Unity arayüzleriyle) | 0 hata |
+| Render'lar (`ArtSource/Drive2/Renders`) | ön, arka, yan, perspektif, iç, sürücü, gece, arazi + hareket önizlemeleri |
+
+Render incelemesinde bulunup düzeltilenler: önkol dirseğe yetişmiyordu (`DriveRig.Hands`), eller dış görünümlerde çiziliyordu, Nomad iç kamerası arka camın dışındaydı, önizlemede kapı içeri açılıyordu. Son üçü yalnızca render betiğindeydi.
+
+## Unity'de test edilmedi
+- Prefab kurulumu, gerçek PhysX sürüşü, ulaşılan hızlar ve devrilme davranışı
+- Sürücü pozunun koltuğa ve gidona oturması
+- Işıklar, aynalar, ses karışımı, oyun kolu ve kare hızı
+
+## Kurulum
+1. Projeyi Unity 6000.3.22f1 ile aç.
+2. `Tools > Sniper Game > Setup Vehicles` çalıştır. Prefab'lar burada üretilir, tekrar çalıştırmak güvenlidir ve sonunda doğrulama yapar.
+3. Procedural Operations'ta bir V2 haritası başlat ve en yakın araca git.

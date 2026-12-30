@@ -198,6 +198,9 @@ public sealed class DriveRig : MonoBehaviour
             if(dir.sqrMagnitude<.0001f)continue;
             // The forearm mesh runs along local +Y from the wrist.
             arms[i].rotation=Quaternion.LookRotation(Vector3.Cross(car.transform.right,dir).normalized,dir.normalized);
+            // Long reaches stretch the sleeve so that its cut end always stays at the elbow, out of view.
+            float parent=Mathf.Max(.001f,arms[i].parent.lossyScale.y);
+            arms[i].localScale=new Vector3(1,dir.magnitude/(.31f*parent),1);
         }
     }
 
