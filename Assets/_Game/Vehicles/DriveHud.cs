@@ -6,7 +6,8 @@ using static FieldUI;
 
 public sealed class DriveHud : MonoBehaviour
 {
-    RectTransform panel,strip,map,where,target;
+    RectTransform panel,strip,map,where,target,fuel,health;
+    public Texture2D Raster=>raster;
     RectTransform[] pins;
     TextMeshProUGUI prompt,status,speed,detail,task;
     Texture2D raster;
@@ -21,12 +22,14 @@ public sealed class DriveHud : MonoBehaviour
         h.prompt=Label(root.transform,"",0,0,852,44,22,Gold,true,TextAlignmentOptions.Center);
         var p=h.prompt.rectTransform;p.pivot=p.anchorMax=p.anchorMin=new Vector2(.5f,0);p.anchoredPosition=new Vector2(0,79);
         h.panel=UIKit.Rect("Drive",root.transform);UIKit.Stretch(h.panel);
-        var plate=Box(h.panel,0,0,421,212,new Color(.03f,.051f,.058f,.94f));
+        var plate=Box(h.panel,0,0,421,238,new Color(.03f,.051f,.058f,.94f));
         plate.anchorMin=plate.anchorMax=plate.pivot=Vector2.right;plate.anchoredPosition=new Vector2(-39,39);
         h.detail=Label(plate,"",21,8,375,28,18,Mint,true);
         h.speed=Label(plate,"",19,26,386,81,60,Color.white,true);
         Box(plate,24,116,370,6,Border);h.strip=Box(plate,24,116,370,6,Gold);
-        h.status=Label(plate,"",23,129,382,70,18,Color.white);
+        h.status=Label(plate,"",23,129,382,52,17,Color.white);
+        Label(plate,"YAKIT",23,184,70,20,14,Mint,true);Box(plate,94,190,300,7,Border);h.fuel=Box(plate,94,190,300,7,Mint);
+        Label(plate,"GÖVDE",23,206,70,20,14,Mint,true);Box(plate,94,212,300,7,Border);h.health=Box(plate,94,212,300,7,Mint);
         h.map=Box(h.panel,0,0,220,220,Panel);
         h.map.anchorMin=h.map.anchorMax=h.map.pivot=Vector2.zero;h.map.anchoredPosition=new Vector2(39,39);
         h.raster=OperationMap.Raster(w);
@@ -75,10 +78,14 @@ public sealed class DriveHud : MonoBehaviour
         refresh=Time.unscaledTime+.095f;
         prompt.text=notice??(v?(station?"SERVİS     G  Yakıt   ·   T  Tamir":"E  İn     V  Kamera     J  Şanzıman     G  Yakıt     T  Tamir"):nearby?"E   /   "+nearby.Data.title+"    •    Bin     G  Yakıt     T  Tamir":"");
         if(!v)return;
-        speed.text=$"{v.Kph:000} <size=19>KM/H</size>     <size=39>{(v.manual?"M":"A")} {(v.Gear<0?"R":v.Gear.ToString())}</size>";
-        detail.text=$"{v.Data.title}     /     {v.Surface}     /     {v.RPM:0} RPM";
+        speed.text=$"{v.Kph:000} <size=19>KM/H</size>     <size=39>{(v.manual?"M":"D")} {(v.Gear<0?"R":v.Gear.ToString())}</size>";
+        detail.text=$"{v.Data.title}     /     {Ground[(int)v.Surface]}     /     {v.RPM:0} RPM";
+        fuel.localScale=new Vector3(v.fuelOn?v.Fuel*.01f:1,1,1);Tint(fuel,v.fuelOn&&v.Fuel<15,Mint);
+        health.localScale=new Vector3(v.Health*.01f,1,1);Tint(health,v.Health<35,Mint);
+        Tint(strip,v.RPM>5900,Gold);
         strip.localScale=new Vector3(Mathf.Clamp01(v.RPM/6500),1,1);
-        status.text=$"{(v.engine?"MOTOR AÇIK":"MOTOR KAPALI")}   {(v.headlights?"FAR":"")}  {(v.handbrake?"EL FRENİ":"")}\nGövde %{v.Health:0}   Yakıt {(v.fuelOn?v.Fuel.ToString("0")+"%":"∞")}    Kit {kits}   Bidon {cans}";
+        status.text=$"{(v.engine?"MOTOR AÇIK":"<color=#8c979d>MOTOR KAPALI · I</color>")}   {(v.headlights?"<color=#7fd8ff>FAR</color>":"")}   {(v.handbrake?"<color=#ff7a5c>EL FRENİ</color>":"")}\nKit {kits}   ·   Bidon {cans}{(v.fuelOn?"":"   ·   Yakıt kapalı")}";
+        if(v.Upturned&&notice==null)prompt.text="U   /   Aracı düzelt";
         Move(pins,owner,w);
         var pos=v.transform.position;Set(where,pos,w);
         Vector3 goal=OperationTerrain.Point(w,w.goal);
@@ -97,6 +104,11 @@ public sealed class DriveHud : MonoBehaviour
         }
         Set(target,goal,w);
         task.text=$"HEDEF     /     {Vector3.Distance(goal,pos):0} m";
+    }
+    static readonly string[] Ground={"Asfalt","Toprak","Çimen","Kum","Çamur","Kar","Buz","Kaya","Su"};
+    static void Tint(RectTransform bar,bool warn,Color normal)
+    {
+        if(bar.TryGetComponent(out Image image))image.color=warn?Red:normal;
     }
     void OnDestroy(){if(raster)Destroy(raster);}
 }

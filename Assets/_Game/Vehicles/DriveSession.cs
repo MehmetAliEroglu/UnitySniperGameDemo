@@ -33,9 +33,13 @@ public sealed class DriveSession : MonoBehaviour
     Quaternion oldRotation,originalRot;
     float oldFov,near,transition,lookYaw,lookPitch,orbit;
     int mode=1,usedFrame=-1,repairs=1,cans=1;
-    bool entering,leaving,reverse;
-    float noticeEnd;
+    bool entering,leaving,reverse,doorShut;
+    float noticeEnd,scan,shake,shot;
     string message;
+    Vector3 head,headSpeed,lastVelocity,trackPoint,smoothAim;
+    readonly List<Transform> supplies=new();
+    int shotIndex;
+    const float FarDistance=130;
     readonly RaycastHit[] hits=new RaycastHit[32];
 
     public static void Create(Transform host,Land land,FixedControllerPro controller)
@@ -69,6 +73,8 @@ public sealed class DriveSession : MonoBehaviour
             v.Place(w,climate,FuelSetting);fleet.Add(v);
         }
         foreach(var plot in w.buildings)if(w.House(plot)=="Pump")pumps.Add(OperationTerrain.Point(w,plot.cell)-Vector3.forward*5);
+        // Portable cans and repair kits wait at supply points; both are also carried from the start.
+        Supplies();
         // Guarantee a supply stop even if the seed has no filling station.
         if(pumps.Count==0)
         {
@@ -76,9 +82,22 @@ public sealed class DriveSession : MonoBehaviour
             point.y=w.Surface(point.x,point.z);
             var service=Resources.Load<GameObject>("Drive/Built/Service");
             if(service && !Physics.CheckBox(point+Vector3.up*1.16f,new Vector3(.53f,.96f,.53f),Quaternion.identity,~0,QueryTriggerInteraction.Ignore))
-            {Instantiate(service,point,Quaternion.identity,transform);pumps.Add(point);}
+            {Instantiate(service,point,Quaternion.identity,transform);pumps.Add(point);Supplies();}
         }
     }
+    void Supplies()
+    {
+        for(int j=0;j<pumps.Count&&supplies.Count<6;j++)for(int k=0;k<2;k++)
+        {
+            var prefab=Resources.Load<GameObject>("Drive/Built/"+(k==0?"Can":"Kit"));
+            var p=pumps[j]+new Vector3(k==0?1.15f:1.65f,0,.35f);
+            if(!prefab||!Physics.Raycast(p+Vector3.up*1.2f,Vector3.down,out var hit,2.4f,~0,QueryTriggerInteraction.Ignore)||hit.normal.y<.9f||hit.rigidbody)continue;
+            var item=Instantiate(prefab,hit.point,Quaternion.Euler(0,k*37+j*50,0),transform);item.name=k==0?"Can":"Kit";
+            supplies.Add(item.transform);
+        }
+    }
+    /// <summary>Camera impulse in metres per second.</summary>
+    public void Shake(float amount){shake=Mathf.Clamp01(shake+amount*.5f);headSpeed+=Random.insideUnitSphere*Mathf.Min(1.1f,amount);}
     void Start()
     {
         gun=FindAnyObjectByType<SniperGunNew>();
@@ -114,8 +133,10 @@ public sealed class DriveSession : MonoBehaviour
         if(hadRecoil)recoil.enabled=false;
         player.enabled=false;collisions=body.detectCollisions;kinematic=body.isKinematic;
         body.detectCollisions=false;body.isKinematic=true;
-        entering=true;transition=0;lookYaw=lookPitch=orbit=0;
-        car.Occupy(true);car.handbrake=true;car.effects.Play("Door");
+        entering=true;transition=0;lookYaw=lookPitch=orbit=0;doorShut=false;
+        head=headSpeed=Vector3.zero;shake=0;lastVelocity=Vector3.zero;shot=0;
+        car.Occupy(true);car.handbrake=true;car.rig.Map(hud.Raster,w.cfg.Size);
+        car.rig.Door(true);if(!car.Data.compact)car.effects.Play("Door",.7f);
     }
     void Conceal(Transform root)
     {
@@ -125,9 +146,7 @@ public sealed class DriveSession : MonoBehaviour
     void Restore(bool teleport)
     {
         if(!car)return;
-        car.doorAngle=0;
-        if(car.door)car.door.localRotation=Quaternion.identity;
-        if(car.window)car.window.localRotation=Quaternion.identity;
+        car.rig.Door(false);
         car.Occupy(false);
         if(body){body.isKinematic=kinematic;body.detectCollisions=collisions;}
         if(cam)
@@ -202,8 +221,24 @@ public sealed class DriveSession : MonoBehaviour
         var pad=Gamepad.current;
         if(pad!=null){use|=pad.buttonWest.wasPressedThisFrame;fix|=pad.dpad.left.wasPressedThisFrame;fill|=pad.dpad.right.wasPressedThisFrame;}
 #endif
+        if(Time.time>scan)
+        {
+            scan=Time.time+.5f;
+            foreach(var v in fleet)
+            {
+                float gap=(v.transform.position-player.transform.position).sqrMagnitude;
+                // Hysteresis prevents a vehicle at the border from switching every scan.
+                if(gap>FarDistance*FarDistance)v.SetFar(true);
+                else if(gap<FarDistance*FarDistance*.81f)v.SetFar(false);
+            }
+        }
         if(!car)
         {
+            for(int j=supplies.Count-1;j>=0;j--)if((supplies[j].position-player.transform.position).sqrMagnitude<2.9f)
+            {
+                bool can=supplies[j].name=="Can";if(can)cans++;else repairs++;
+                Notice(can?"Yakıt bidonu alındı":"Tamir kiti alındı");Destroy(supplies[j].gameObject);supplies.RemoveAt(j);
+            }
             DriveCar best=null;float d=3.2f;
             foreach(var v in fleet)
             {
@@ -222,15 +257,19 @@ public sealed class DriveSession : MonoBehaviour
         }
         if(entering||leaving)
         {
-            transition=Mathf.Min(1,transition+Time.deltaTime/.94f);
-            car.doorAngle=Mathf.Sin(transition*Mathf.PI)*73;
+            // Cars: door opens, the driver gets in, the door closes, the engine is started. ATV and motorcycle: a leg over the saddle.
+            transition=Mathf.Min(1,transition+Time.deltaTime/(car.Data.compact?.95f:1.55f));
+            if(!doorShut&&transition>(leaving?.86f:.66f))
+            {
+                doorShut=true;car.rig.Door(false);
+                if(!car.Data.compact)car.effects.Play("Door");
+            }
             if(transition>=1)
             {
-                car.effects.Play("Door");
                 if(leaving)
                 {
                     if(ExitPoint(out exit)){Restore(true);return;}
-                    Notice("Çıkış kapandı");leaving=false;
+                    Notice("Çıkış kapandı");leaving=false;car.rig.Door(false);
                 }
                 else{entering=false;car.Ignite(true);}
             }
@@ -241,7 +280,8 @@ public sealed class DriveSession : MonoBehaviour
             else if(!ExitPoint(out exit))Notice("Güvenli çıkış yok");
             else
             {
-                leaving=true;car.effects.Play("Door");car.throttle=car.turn=0;car.handbrake=true;
+                leaving=true;doorShut=false;car.rig.Door(true);if(!car.Data.compact)car.effects.Play("Door",.7f);
+                car.throttle=car.turn=0;car.handbrake=true;if(car.engine)car.Ignite(false);
                 transition=0;oldPosition=cam.transform.position;oldRotation=cam.transform.rotation;
             }
         }
@@ -250,6 +290,7 @@ public sealed class DriveSession : MonoBehaviour
             bool view=Input.GetKeyDown(KeyCode.V),lights=Input.GetKeyDown(KeyCode.F),ignition=Input.GetKeyDown(KeyCode.I);
             bool horn=Input.GetKey(KeyCode.H),manual=Input.GetKeyDown(KeyCode.J);
             bool up=Input.GetKeyDown(KeyCode.R),down=Input.GetKeyDown(KeyCode.Q);
+            bool pushUpright=false;
             reverse=Input.GetKey(KeyCode.C);car.handbrake=Input.GetKey(KeyCode.Space);
             float steer=(Input.GetKey(KeyCode.D)?1:0)-(Input.GetKey(KeyCode.A)?1:0);
             float gas=(Input.GetKey(KeyCode.W)?1:0)-(Input.GetKey(KeyCode.S)?1:0);
@@ -263,16 +304,23 @@ public sealed class DriveSession : MonoBehaviour
                 car.handbrake|=pad.buttonSouth.isPressed;view|=pad.buttonNorth.wasPressedThisFrame;
                 ignition|=pad.buttonEast.wasPressedThisFrame;lights|=pad.dpad.up.wasPressedThisFrame;
                 reverse|=pad.rightStickButton.isPressed;horn|=pad.leftStickButton.isPressed;
+                pushUpright=pad.startButton.wasPressedThisFrame;
                 manual|=pad.dpad.down.wasPressedThisFrame;up|=pad.rightShoulder.wasPressedThisFrame;down|=pad.leftShoulder.wasPressedThisFrame;
             }
 #endif
-            if(view){mode=(mode+1)%4;lookYaw=lookPitch=orbit=0;}
-            if(ignition)car.Ignite(!car.engine);
+            if(view){mode=(mode+1)%4;lookYaw=lookPitch=orbit=shot=0;}
+            if(ignition)
+            {
+                if(!car.engine&&car.Health<=0)Notice("Motor çalışmıyor: tamir gerekli");
+                else if(!car.engine&&car.Fuel<=0)Notice("Yakıt bitti: bidon kullan (G)");
+                car.Ignite(!car.engine);
+            }
             if(lights)car.headlights=!car.headlights;
             if(manual)car.manual=!car.manual;
             if(car.manual&&up)car.ChangeGear(car.Gear<0?1:car.Gear+1);
             if(car.manual&&down)car.ChangeGear(car.Gear==1?-1:car.Gear-1);
             car.effects.Horn(horn);car.throttle=gas;car.turn=steer;
+            if(car.Upturned&&Input.GetKeyDown(KeyCode.U)||pushUpright&&car.Upturned){car.Upright();Notice("Araç düzeltildi");}
             Service(car,fix,fill);
             lookYaw+=look.x;lookPitch=Mathf.Clamp(lookPitch+look.y,-33,51);
             if(mode==0)lookYaw=Mathf.Clamp(lookYaw,-105,105);
@@ -282,41 +330,91 @@ public sealed class DriveSession : MonoBehaviour
     void LateUpdate()
     {
         if(!car||!cam||GameTime.Paused||MissionManager.Instance&&!MissionManager.Instance.IsPlaying)return;
-        float f=Mathf.SmoothStep(0,1,transition);
+        float dt=Mathf.Max(.0001f,Time.deltaTime),f=Mathf.SmoothStep(0,1,transition);
+        // The body moves between the open door (after .22) and the seat (before .66); compact vehicles use the whole time.
+        float sit=car.Data.compact?f:Mathf.SmoothStep(0,1,Mathf.InverseLerp(.2f,.72f,transition));
         Vector3 anchor=car.seat.position;
         player.transform.position=entering?Vector3.Lerp(seatStart,anchor,f):leaving?Vector3.Lerp(anchor,exit+Vector3.up,f):anchor;
-        bool first=mode==0&&!reverse;
-        car.effects.Cockpit(first&&!entering&&!leaving);
-        car.rider.Pose(car,(!first||entering||leaving)&&mode!=2,entering?f:leaving?1-f:1);
+        bool moving=entering||leaving,first=mode==0&&!reverse;
+        car.effects.Cockpit(first&&!moving);
+        car.rider.Pose(car,(!first||moving)&&(mode!=2||moving||reverse),entering?sit:leaving?1-sit:1);
         var tr=car.transform;
-        float speed=car.Kph/car.Data.max;
-        Vector3 pos;Quaternion rot;
+        float speed=Mathf.Clamp01(car.Kph/car.Data.max);
+
+        // ---- the driver's head: a spring that lags behind braking, cornering, bumps and impacts
+        var velocity=car.body.linearVelocity;
+        var push=Vector3.ClampMagnitude((velocity-lastVelocity)/dt,26);lastVelocity=velocity;
+        if(moving)push=Vector3.zero;
+        float step=Mathf.Min(dt,.033f);
+        headSpeed+=(-tr.InverseTransformDirection(push)*.17f-head*150-headSpeed*16)*step;
+        head=Vector3.ClampMagnitude(head+headSpeed*step,.055f);
+        shake=Mathf.MoveTowards(shake,0,dt*1.8f);
+        float rough=(car.Surface==Road.Asphalt?.12f:car.Surface==Road.Rock?1:.55f)*speed+(car.engine&&speed<.01f?.05f:0);
+        float noise=Time.time*17;
+        var jitter=new Vector3(Mathf.PerlinNoise(noise,1)-.5f,Mathf.PerlinNoise(2,noise)-.5f,0)*(rough*.009f+shake*.05f);
+
+        Vector3 pos;Quaternion rot;float fov;
         if((first||mode==2)&&!reverse)
         {
-            float bounce=.008f*Mathf.Sin(Time.time*14)*speed;
-            pos=(first?car.cab:car.nose).position+tr.up*bounce;
-            rot=tr.rotation*Quaternion.Euler(lookPitch+(car.braking?2:-car.throttle*.84f),lookYaw,-car.Steer*.029f);
+            pos=(first?car.cab:car.nose).position+tr.TransformDirection(head*(first?1:.35f)+jitter);
+            // On two wheels the horizon stays calmer than the machine.
+            var level=car.Data.bike?Quaternion.Slerp(tr.rotation,Quaternion.LookRotation(tr.forward,Vector3.up),.45f):tr.rotation;
+            rot=level*Quaternion.Euler(lookPitch+(first?4:2)-head.z*42,lookYaw+(first?car.Steer*.16f:0),-head.x*36);
+            fov=(first?72:64)+speed*10;
         }
         else
         {
-            if(mode==3)orbit+=Time.deltaTime*19;
-            float yaw=tr.eulerAngles.y+lookYaw+orbit+(reverse?180:0);
-            var aim=anchor+Vector3.up*.12f;
-            var back=Quaternion.Euler(Mathf.Clamp(14+lookPitch,-5,66),yaw,0)*Vector3.back;
-            float length=(car.Data.compact?4.36f:6.31f)+(mode==3?2.69f:0)+speed*2;
-            pos=Vector3.Lerp(cam.transform.position,aim+back*length,1-Mathf.Exp(-Time.deltaTime*9));
-            if(entering)pos=aim+back*length;
+            bool cinema=mode==3&&!reverse&&!moving;
+            float size=car.Data.compact?.69f:1;
+            smoothAim=Vector3.Lerp(entering?anchor:smoothAim,anchor+Vector3.up*.22f,moving?1:1-Mathf.Exp(-dt*14));
+            var aim=smoothAim;
+            fov=60+speed*13;
+            if(cinema)
+            {
+                shot-=dt;
+                bool far=(trackPoint-aim).sqrMagnitude>70*70;
+                if(shot<=0||shotIndex==1&&far)
+                {
+                    shotIndex=shot<=0?(shotIndex+1)%3:0;shot=shotIndex==1?9:7.5f;
+                    // Roadside tripod: ahead of the vehicle, beside its path, always above the terrain.
+                    var ahead=tr.position+Vector3.ProjectOnPlane(tr.forward,Vector3.up).normalized*(9+car.Kph*.35f)+tr.right*(shotIndex%2==0?-4.5f:4.5f);
+                    trackPoint=ahead;trackPoint.y=w.Surface(ahead.x,ahead.z)+1.1f;
+                    if(Blocked(aim,trackPoint,.25f,out _))shotIndex=0;
+                }
+                orbit+=dt*16;
+                if(shotIndex==1){pos=trackPoint;fov=Mathf.Clamp(520/Mathf.Max(8,(trackPoint-aim).magnitude),16,52);}
+                else if(shotIndex==2){pos=tr.TransformPoint(new Vector3(1.75f*size,.55f,2.9f*size));aim=tr.TransformPoint(new Vector3(0,.8f,-.6f));fov=48;}
+                else pos=aim+Quaternion.Euler(11+7*Mathf.Sin(Time.time*.21f),tr.eulerAngles.y+orbit+lookYaw,0)*Vector3.back*(7.4f*size);
+            }
+            else
+            {
+                float yaw=tr.eulerAngles.y+lookYaw+(reverse?180:0);
+                // Mouse look is free; the camera returns behind the vehicle only while driving and not looking around.
+                if(!moving&&car.Kph>12&&Mathf.Abs(Input.GetAxisRaw("Mouse X"))<.01f)lookYaw=Mathf.MoveTowardsAngle(lookYaw,0,dt*38*speed*3);
+                var back=Quaternion.Euler(Mathf.Clamp(13+lookPitch,-5,66),yaw,0)*Vector3.back;
+                float length=6.2f*size+speed*1.9f;
+                pos=moving||reverse?aim+back*length:Vector3.Lerp(cam.transform.position,aim+back*length,1-Mathf.Exp(-dt*(9+speed*14)));
+            }
             if(Blocked(aim,pos,.236f,out float safe))pos=aim+(pos-aim).normalized*safe;
-            rot=Quaternion.LookRotation((aim-pos).normalized,Vector3.up);
+            float floor=w.Surface(pos.x,pos.z)+.3f;if(pos.y<floor)pos.y=floor;
+            pos+=cam.transform.TransformDirection(jitter)*1.5f;
+            var sight=aim-pos;rot=Quaternion.LookRotation(sight.sqrMagnitude>.001f?sight.normalized:tr.forward,Vector3.up);
         }
-        if(entering||leaving)
+        if(moving)
         {
-            pos=Vector3.Lerp(oldPosition,leaving?exit+Vector3.up*1.66f:pos,f);
-            rot=Quaternion.Slerp(oldRotation,leaving?Quaternion.Euler(0,tr.eulerAngles.y,0):rot,f);
+            var from=oldPosition;var target=leaving?exit+Vector3.up*1.66f:pos;
+            if(leaving&&mode!=0)from=pos;
+            float k=mode==0||leaving?sit:f;
+            pos=Vector3.Lerp(from,target,k);
+            // Through the door opening rather than through the pillar.
+            if(!car.Data.compact&&mode==0)pos+=-tr.right*(.28f*Mathf.Sin(k*Mathf.PI))-tr.up*(.10f*Mathf.Sin(k*Mathf.PI));
+            rot=Quaternion.Slerp(oldRotation,leaving?Quaternion.Euler(0,tr.eulerAngles.y,0):rot,k);
             if(Blocked(anchor,pos,.12f,out float free))pos=anchor+(pos-anchor).normalized*free;
+            fov=Mathf.Lerp(cam.fieldOfView,leaving?oldFov:fov,k);
         }
         cam.transform.SetPositionAndRotation(pos,rot);
-        cam.nearClipPlane=.048f;cam.fieldOfView=Mathf.Lerp(cam.fieldOfView,(first?75:62)+speed*11,Time.deltaTime*6);
+        cam.nearClipPlane=first||moving?.045f:Mathf.Min(near,.15f);
+        cam.fieldOfView=mode==3&&!moving?Mathf.Lerp(cam.fieldOfView,fov,1-Mathf.Exp(-dt*9)):Mathf.Lerp(cam.fieldOfView,fov,1-Mathf.Exp(-dt*6));
     }
     void OnDisable()
     {

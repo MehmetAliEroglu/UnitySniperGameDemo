@@ -1,66 +1,103 @@
+using System;
 using UnityEngine;
 using Operations;
 using Roaming;
 
+/// <summary>State and physics of one drivable vehicle. Visible motion lives in DriveRig, sound and damage in DriveEffects.</summary>
 [RequireComponent(typeof(Rigidbody))]
 public sealed class DriveCar : MonoBehaviour, IDamageable, IImpactReceiver
 {
-    [System.Serializable] public class Corner
+    [Serializable] public class Corner
     {
         public WheelCollider wheel;
-        public Transform visual,strut;
+        public Transform visual;
         public bool front,left;
-        [System.NonSerialized] public bool flat;
-        [System.NonSerialized] public WheelHit hit;
-        [System.NonSerialized] public bool contact;
-        [System.NonSerialized] public float compression;
+        [NonSerialized] public bool flat;
+        [NonSerialized] public WheelHit hit;
+        [NonSerialized] public bool contact;
+        [NonSerialized] public float compression,tcs=1,abs=1;
+        [NonSerialized] public Road road;
     }
     public int model;
-    public Transform cab,nose,seat,steering,door,window,shifter,speedNeedle,tach,mirror;
-    public Transform[] grips,wipers;
+    [HideInInspector] public int revision;
+    public Transform cab,nose,seat;
     public Light[] beams;
     public Corner[] wheels;
+    public DriveRig rig;
     public DriveEffects effects;
     public DriveRider rider;
     public Rigidbody body;
     public LODGroup levels;
+    public Vector3 centreOfMass;
+    public float wheelbase=2.8f;
+
     public Spec Data=>Spec.All[model];
+    public Powertrain Train=>train??=new Powertrain(Data);
     public float Health{get;private set;}=100;
     public float Fuel{get;private set;}
-    public float RPM{get;private set;}
+    public float RPM=>Train.RPM;
+    public int Gear=>Train.Gear;
+    public bool Shifting=>Train.Change>0;
     public float Kph=>body.linearVelocity.magnitude*3.6f;
     public float Forward=>Vector3.Dot(transform.forward,body.linearVelocity);
     public float Slip{get;private set;}
+    public float Skid{get;private set;}
     public float Steer{get;private set;}
+    public float Lean{get;private set;}
     public Road Surface{get;private set;}
-    public int Gear{get;private set;}=1;
-    public bool engine,headlights,handbrake,manual,active,braking;
-    public float throttle,turn,doorAngle;
-    public bool fuelOn;
-    float change,ignition,impactCooldown,parked;
+    public bool Grounded{get;private set;}
+    public bool Upturned=>transform.up.y<.42f&&Kph<6;
+    public float Wet=>climate?climate.wet:0;
+    public float Snow=>climate?climate.snow:0;
+    public float Rain=>climate?climate.Rain:0;
+    public bool Far{get;private set;}
+    [NonSerialized] public bool engine,headlights,handbrake,active,braking;
+    [NonSerialized] public float throttle,turn;
+    [NonSerialized] public bool fuelOn;
+    public bool manual{get=>Train.Manual;set=>Train.Manual=value;}
+    /// <summary>0..1 while the starter is turning, 1 when the engine runs.</summary>
+    public float Ignition=>engine?1-Mathf.Clamp01(ignition/StartTime):0;
+
+    const float StartTime=.85f;
+    Powertrain train;
+    float ignition,impactCooldown,parked,steerInput;
     LivingClimate climate;
     Land land;
-    public void Place(Land world, LivingClimate weather,int percent)
+
+    public void Place(Land world,LivingClimate weather,int percent)
     {
         land=world;climate=weather;
         fuelOn=percent>0;Fuel=fuelOn?percent:100;
-        body.centerOfMass=new Vector3(0,Data.bike?.48f:Data.compact?.31f:.529f,0);
-        body.maxAngularVelocity=4.1f;
+        body.centerOfMass=centreOfMass;
+        body.maxAngularVelocity=5.5f;
+        body.linearDamping=Grip.Damping(Data);
         body.interpolation=RigidbodyInterpolation.Interpolate;
-        foreach(var a in wheels){a.wheel.ConfigureVehicleSubsteps(10,7,4);a.wheel.brakeTorque=Data.mass*2;}
-        effects.Prepare(this);
+        foreach(var a in wheels){a.wheel.ConfigureVehicleSubsteps(8,12,5);a.wheel.brakeTorque=Data.mass*4;}
+        effects.Prepare(this);rig.Prepare(this);
+    }
+    /// <summary>Distant untouched vehicles cost nothing: no wheel raycasts and no rigidbody solve.</summary>
+    public void SetFar(bool far)
+    {
+        if(Far==far||active)return;
+        if(far&&Kph>.5f)return;
+        Far=far;
+        foreach(var a in wheels)a.wheel.enabled=!far;
+        if(far)body.Sleep();
+        body.isKinematic=far;
+        if(!far){body.WakeUp();parked=0;}
     }
     public void Occupy(bool value)
     {
+        if(value)SetFar(false);
         active=value;turn=throttle=0;handbrake=!value;parked=0;
         body.WakeUp();body.collisionDetectionMode=value?CollisionDetectionMode.ContinuousDynamic:CollisionDetectionMode.Discrete;
         if(!value){headlights=false;Ignite(false);effects.Cockpit(false);rider.Pose(this,false,0);effects.Tick(0);}
     }
     public void Ignite(bool on)
     {
-        if(on&&(Fuel<=0||Health<=0))return;
+        if(on&&(Fuel<=0||Health<=0)){effects.Play("Off");return;}
         if(engine!=on)effects.Play(on?"Start":"Off");
-        engine=on;ignition=on?.47f:0;
+        engine=on;ignition=on?StartTime:0;
     }
     public void Service(bool fix,bool fill)
     {
@@ -72,88 +109,125 @@ public sealed class DriveCar : MonoBehaviour, IDamageable, IImpactReceiver
         }
         if(fill)Fuel=100;
     }
-    public void ChangeGear(int g)
+    public bool ChangeGear(int g)
     {
-        if(change>0||g==Gear||g>6||g==0||g< -1||g<0&&Forward>1||g>0&&Forward< -1)return;
-        Gear=g;change=.19f;effects.Play("Shift");
+        if(!Train.Shift(g,Forward))return false;
+        effects.Play("Shift");return true;
     }
+    /// <summary>Puts an overturned vehicle back on its wheels at the same place.</summary>
+    public void Upright()
+    {
+        float yaw=transform.eulerAngles.y;
+        body.linearVelocity=body.angularVelocity=Vector3.zero;
+        body.position+=Vector3.up*.9f;
+        body.rotation=Quaternion.Euler(0,yaw,0);
+        Physics.SyncTransforms();
+    }
+
     void FixedUpdate()
     {
-        if(GameTime.Paused)return;
+        if(GameTime.Paused||Far||body.isKinematic)return;
         float dt=Time.fixedDeltaTime;
         if(!active)
         {
             if(body.IsSleeping())return;
-            if(Kph<.3f && body.angularVelocity.sqrMagnitude<.025f)parked+=dt;else parked=0;
+            if(Kph<.3f&&body.angularVelocity.sqrMagnitude<.025f)parked+=dt;else parked=0;
             if(parked>1.6f){body.Sleep();return;}
         }
         var spec=Data;
-        change-=dt;ignition-=dt;
+        ignition=Mathf.Max(0,ignition-dt);
         float f=Forward,speed=Mathf.Abs(f)*3.6f;
-        float desired=active?throttle:0;
-        if(!manual && speed<2.3f && Mathf.Abs(desired)>.09f)ChangeGear(desired<0?-1:1);
-        float gas=Mathf.Max(0,desired*Mathf.Sign(Gear));
-        float brake=active?Mathf.Max(0,-desired*Mathf.Sign(Gear)):1;
-        if(desired*f<-.2f){brake=Mathf.Abs(desired);gas=0;}
-        braking=brake>.05f||handbrake;
-        bool powered=engine&&ignition<=0;
-        float raw=spec.Rev(speed,Gear);
-        RPM=Mathf.MoveTowards(RPM,engine?Mathf.Clamp(raw+gas*380,870+gas*940,6600):0,dt*6100);
-        if(powered&&!manual&&Gear>0 && change<=0)
-        {
-            if(raw>5280 && Gear<6)ChangeGear(Gear+1);
-            else if(raw<2150 && Gear>1)ChangeGear(Gear-1);
-        }
-        if(powered&&fuelOn)
-        {
-            Fuel=Mathf.Max(0,Fuel-dt*(.00029f+gas*(.0012f+RPM*.00000051f))*100/spec.capacity);
-            if(Fuel<=0)Ignite(false);
-        }
-        if(!powered||change>0||speed>=(Gear<0?33:spec.max)||raw>6480)gas=0;
-        float target=turn*spec.steer/(1+speed*speed*(spec.bike?.0012f:.00054f));
-        Steer=Mathf.MoveTowards(Steer,target,dt*(spec.compact?129:96));
-        int grounded=0;float total=0;Vector3 normal=Vector3.zero;Slip=0;
+
+        // ---- contacts
+        int grounded=0;float total=0,slip=0,wheelSpeed=0;Vector3 normal=Vector3.zero;Skid=0;
         foreach(var a in wheels)
         {
             a.contact=a.wheel.GetGroundHit(out a.hit);
-            if(!a.contact){a.compression=0;continue;}
+            wheelSpeed+=Mathf.Abs(a.wheel.rpm)/wheels.Length;
+            Vector3 q=a.contact?a.hit.point:a.wheel.transform.position;
+            a.road=Spec.Ground(land,q.x,q.z,Wet,Snow);
+            if(!a.contact){a.compression=Mathf.MoveTowards(a.compression,0,dt*6);continue;}
             grounded++;normal+=a.hit.normal;
             a.compression=1-Mathf.Clamp01((-a.wheel.transform.InverseTransformPoint(a.hit.point).y-a.wheel.radius)/spec.travel);
-            Slip=Mathf.Max(Slip,Mathf.Max(Mathf.Abs(a.hit.sidewaysSlip),Mathf.Abs(a.hit.forwardSlip)));
+            float s=Mathf.Max(Mathf.Abs(a.hit.sidewaysSlip)*1.3f,Mathf.Abs(a.hit.forwardSlip));
+            slip=Mathf.Max(slip,s);if(speed>7)Skid=Mathf.Max(Skid,s);
             total+=Share(a);
         }
-        if(grounded>0)normal.Normalize();
-        float torque=spec.motor*Spec.Curve(RPM)*spec.Ratio(Gear)*gas*Mathf.Sign(Gear)*.89f*Mathf.Lerp(.31f,1,Mathf.Clamp01(Health/65));
-        float wet=climate?climate.wet:0,snow=climate?climate.snow:0;
+        Slip=slip;Grounded=grounded>0;Surface=wheels[0].contact||grounded==0?wheels[0].road:wheels[wheels.Length-1].road;
+        if(Grounded)normal.Normalize();
+
+        // ---- engine, clutch and gearbox
+        bool powered=engine&&ignition<=0;
+        var step=Train.Step(new Powertrain.Input{dt=dt,forward=f,throttle=throttle,health=Health,powered=powered,active=active,
+            wheelRpm=wheelSpeed*Mathf.Abs(spec.Ratio(Gear))});
+        if(Train.Shifted)effects.Play("Shift");
+        braking=active&&(step.brake>.05f||handbrake);
+        if(powered&&fuelOn)
+        {
+            // Roughly 25 minutes of mixed driving on a full tank.
+            Fuel=Mathf.Max(0,Fuel-dt*(.0035f+Train.Load*(.030f+RPM*.0000125f))*(75f/spec.capacity)*Consumption(spec));
+            if(Fuel<=0)Ignite(false);
+        }
+
+        // ---- steering
+        float grip=Grip.Mu(Surface,Wet,false);
+        steerInput=Mathf.MoveTowards(steerInput,turn,dt*(Mathf.Abs(turn)<Mathf.Abs(steerInput)?5.2f:3.1f));
+        if(spec.bike)
+        {
+            float want=Grip.Lean(steerInput,f,grip);
+            Lean=Mathf.MoveTowards(Lean,want,dt*(48+Mathf.Abs(want-Lean)*3.4f));
+            Steer=Mathf.MoveTowards(Steer,Grip.BikeSteer(spec,steerInput,Lean,f,wheelbase),dt*150);
+        }
+        else Steer=Mathf.MoveTowards(Steer,Grip.Steer(spec,steerInput,speed),dt*(spec.compact?150:112));
+
+        // ---- wheels
+        bool still=speed<.7f&&Mathf.Abs(throttle)<.06f;
+        float pedal=spec.mass*9.81f*1.35f*spec.radius;
+        bool light=spec.bike&&f>3&&!wheels[0].contact;                       // wheelie
         foreach(var a in wheels)
         {
             var wc=a.wheel;
-            Vector3 q=a.contact?a.hit.point:wc.transform.position;
-            Road type=Spec.Ground(land,q.x,q.z,wet,snow);
-            if(a.front)Surface=type;
-            float mu=Spec.Friction[(int)type]*(a.flat?.38f:1)*(1-.14f*wet);
-            float slip=a.contact?Mathf.Abs(a.hit.forwardSlip):0;
-            float abs=speed>9?Mathf.Lerp(1,.17f,Mathf.InverseLerp(.25f,.67f,slip)):1;
-            float tcs=Mathf.Lerp(1,.24f,Mathf.InverseLerp(.21f,.86f,slip));
-            float share=a.contact && total>.01f ? Share(a)/total:0;
-            wc.motorTorque=torque*share*tcs*Spec.Drive[(int)type];
-            float drag=brake*abs*1.87f+(gas==0&&powered?.046f:.009f);
-            if(speed>spec.max)drag+=Mathf.Min(.65f,.09f*(speed-spec.max));
-            if(handbrake&&!a.front||!active||speed<.56f&&Mathf.Abs(desired)<.06f)drag=2.1f;
-            wc.brakeTorque=drag*spec.mass*(spec.bike?1.5f:1);
-            wc.steerAngle=a.front?Steer*(1+(a.left?-1:1)*Steer*.0033f):0;
+            float fs=a.contact?a.hit.forwardSlip:0;
+            a.tcs=Grip.Follow(a.tcs,Grip.Tcs(fs),dt);a.abs=Grip.Follow(a.abs,Grip.Abs(fs,speed),dt);
+            float share=a.contact&&total>.01f?Share(a)/total:0;
+            float mu=Grip.Mu(a.road,Wet,a.flat);
+            float drive=Grip.Carry(step.torque*share,a.contact?a.hit.force:0,mu,spec.radius)*a.tcs*Spec.Drive[(int)a.road];
+            if(light)drive*=.55f;
+            wc.motorTorque=drive;
+            float bias=(a.front?.62f:.38f)/(wheels.Length*.5f);
+            if(spec.bike&&a.front&&wheels[1].contact==false&&f>3)bias*=.4f;     // stoppie
+            float drag=step.brake*pedal*bias*a.abs+step.engineBrake/wheels.Length;
+            if(handbrake&&!a.front)drag=Mathf.Max(drag,pedal*.55f);
+            if(!active||still)drag=pedal;                                     // holds on a slope without creeping
+            wc.brakeTorque=drag;
+            float ackermann=a.front?Steer*(1+(a.left?-1:1)*Steer*.0033f):0;
+            wc.steerAngle=spec.bike&&a.front?Steer:ackermann;
             var along=wc.forwardFriction;along.stiffness=mu;wc.forwardFriction=along;
-            var side=wc.sidewaysFriction;side.stiffness=mu*(handbrake&&!a.front?.5f:1.17f);wc.sidewaysFriction=side;
+            var side=wc.sidewaysFriction;
+            side.stiffness=mu*(handbrake&&!a.front?.46f:a.front?1.14f:1.20f)*(spec.bike?1.25f:1);
+            wc.sidewaysFriction=side;
         }
-        if(grounded>0)
+
+        // ---- body forces
+        var velocity=body.linearVelocity;
+        if(velocity.sqrMagnitude>.01f)body.AddForce(-velocity.normalized*Grip.Air(spec,velocity.magnitude));
+        if(Grounded)
         {
-            if(spec.bike)Balance(normal,f);
+            if(spec.bike)Balance(normal);
             else{Roll(wheels[0],wheels[1]);Roll(wheels[2],wheels[3]);}
-            body.AddForce(-normal*(body.linearVelocity.sqrMagnitude*.004f),ForceMode.Acceleration);
-            if(Surface==Road.Water)body.AddForce(-body.linearVelocity*.69f,ForceMode.Acceleration);
+            body.AddForce(-normal*(velocity.sqrMagnitude*.0032f),ForceMode.Acceleration);
+            if(Surface==Road.Water)body.AddForce(-velocity*.69f,ForceMode.Acceleration);
+            if(Surface==Road.Mud||Surface==Road.Sand)body.AddForce(-Vector3.ProjectOnPlane(velocity,normal)*.12f,ForceMode.Acceleration);
+            if(still&&grounded==wheels.Length&&velocity.sqrMagnitude<.09f&&active)
+            {
+                // Removes the last millimetres of solver creep that would shake the cockpit camera.
+                body.linearVelocity=Vector3.MoveTowards(velocity,Vector3.Project(velocity,normal),dt*2.4f);
+                body.angularVelocity=Vector3.MoveTowards(body.angularVelocity,Vector3.zero,dt*1.6f);
+            }
         }
-        else body.AddTorque(-body.angularVelocity*1.28f,ForceMode.Acceleration);
+        else Fly();
     }
+    static float Consumption(Spec s)=>s.compact?.62f:1+(s.mass-1890)*.00022f;
     float Share(Corner a)
     {
         if(Data.bike&&a.front)return 0;
@@ -162,56 +236,65 @@ public sealed class DriveCar : MonoBehaviour, IDamageable, IImpactReceiver
     }
     void Roll(Corner a,Corner b)
     {
-        float force=(a.compression-b.compression)*Data.mass*2.15f;
+        float force=(a.compression-b.compression)*Data.mass*(Data.compact?1.5f:2.6f);
         if(a.contact)body.AddForceAtPosition(transform.up*force,a.wheel.transform.position);
         if(b.contact)body.AddForceAtPosition(-transform.up*force,b.wheel.transform.position);
     }
-    void Balance(Vector3 up,float speed)
+    /// <summary>Holds the motorcycle at the lean that balances its turn; upright when it stands still.</summary>
+    void Balance(Vector3 up)
     {
-        float lean=-Mathf.Clamp(turn*speed*2.1f,-32,32)*Mathf.Clamp01(Mathf.Abs(speed)*.46f);
         var axis=transform.forward;
-        var goal=Quaternion.AngleAxis(lean,axis)*up;
+        var level=Vector3.Slerp(Vector3.up,up,.35f);
+        var goal=Quaternion.AngleAxis(-Lean,axis)*Vector3.ProjectOnPlane(level,axis).normalized;
         float error=Vector3.SignedAngle(transform.up,goal,axis)*Mathf.Deg2Rad;
-        body.AddTorque(axis*(error*88-Vector3.Dot(axis,body.angularVelocity)*15),ForceMode.Acceleration);
+        body.AddTorque(axis*(error*112-Vector3.Dot(axis,body.angularVelocity)*18),ForceMode.Acceleration);
+        // Coordinated yaw keeps the leaned contact patch from scrubbing.
+        float v=Forward;
+        if(Mathf.Abs(v)>2.5f)
+        {
+            float yaw=v*Mathf.Tan(Steer*Mathf.Deg2Rad)/wheelbase;
+            body.AddTorque(Vector3.up*((yaw-body.angularVelocity.y)*3.2f),ForceMode.Acceleration);
+        }
     }
+    /// <summary>Airborne: damps spin and gently aligns with the direction of flight, so jumps land on the wheels.</summary>
+    void Fly()
+    {
+        body.AddTorque(-body.angularVelocity*1.35f,ForceMode.Acceleration);
+        if(transform.up.y<.25f)return;
+        var axis=Vector3.Cross(transform.up,Vector3.up);
+        body.AddTorque(axis*(Data.bike?7.5f:3.4f),ForceMode.Acceleration);
+        if(active&&Data.compact)body.AddTorque(transform.right*(throttle*1.3f)+transform.up*(turn*.9f),ForceMode.Acceleration);
+    }
+
     void LateUpdate()
     {
-        if(!active&&body.IsSleeping())return;
-        foreach(var a in wheels)
-        {
-            a.wheel.GetWorldPose(out Vector3 p,out Quaternion q);
-            a.visual.SetPositionAndRotation(p,q);
-            if(a.strut)a.strut.position=p;
-        }
-        steering.localRotation=Data.compact?Quaternion.Euler(0,Steer,0):Quaternion.Euler(0,0,-Steer*2.38f);
-        if(door)door.localRotation=Quaternion.Euler(0,doorAngle,0);
-        if(window)window.localRotation=door.localRotation;
-        if(shifter)shifter.localRotation=Quaternion.Euler(Gear<0?-23:change>0?18:3,0,0);
-        speedNeedle.localRotation=Quaternion.Euler(0,0,135-Kph*1.35f);
-        tach.localRotation=Quaternion.Euler(0,0,135-RPM*.027f);
-        foreach(var a in wipers)a.localRotation=Quaternion.Euler(0,0,engine&&climate&&climate.Rain>.05f?(44-44*Mathf.Cos(Time.time*5)):0);
-        effects.Tick(climate?climate.Rain:0);
+        if(Far||!active&&body.IsSleeping()&&!rig.Moving)return;
+        rig.Tick(Time.deltaTime);
+        effects.Tick(Rain);
     }
+
+    // ---------------------------------------------------------------- damage
     public void TakeDamage(float damage)
     {
-        Health=Mathf.Clamp(Health-Mathf.Max(0,damage)*.14f,0,100);
-        if(Health==0)Ignite(false);
+        float before=Health;
+        Health=Mathf.Clamp(Health-Mathf.Max(0,damage)*.14f*(1890f/Mathf.Max(900,Data.mass)),0,100);
+        if(Health<=0&&before>0)Ignite(false);
         effects.Condition();
     }
     public void OnBulletHit(RaycastHit hit,Vector3 direction,float traveled)
-    {
-        var q=transform.InverseTransformPoint(hit.point);
-        if(q.y>1.23f||q.z>1.92f||q.y<.69f)effects.BreakAt(q,q.y<.69f?12:9);
-    }
+        =>effects.Bullet(transform.InverseTransformPoint(hit.point),transform.InverseTransformDirection(direction));
     void OnCollisionEnter(Collision collision)
     {
-        if(collision.contactCount==0||impactCooldown>Time.time)return;
+        if(Far||collision.contactCount==0||impactCooldown>Time.time)return;
         var point=collision.GetContact(0);
         float v=Mathf.Abs(Vector3.Dot(collision.relativeVelocity,point.normal));
-        if(v<4)return;
+        // Landing on the belly after a jump is a scrape, not a crash.
+        if(point.normal.y>.75f)v*=.45f;
+        if(v<3.6f)return;
         impactCooldown=Time.time+.32f;
-        effects.Play("Impact");
-        TakeDamage((v-4)*13);
-        if(v>7)effects.BreakAt(transform.InverseTransformPoint(point.point),v);
+        effects.Play("Impact",Mathf.Clamp01(v/14));
+        TakeDamage((v-3.6f)*13);
+        effects.Crash(transform.InverseTransformPoint(point.point),transform.InverseTransformDirection(point.normal),v);
+        if(active&&DriveSession.Current)DriveSession.Current.Shake(v*.05f);
     }
 }

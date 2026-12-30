@@ -20,7 +20,7 @@ namespace Roaming
             new Spec("Titan","TITAN SUV",165,2360,.414f,562,32,.26f,89),
             new Spec("Nomad","NOMAD PICKUP",155,2140,.468f,544,34,.35f,81),
             new Spec("Vortex","VORTEX ATV",110,396,.327f,94,43,.27f,22),
-            new Spec("Falcon","FALCON ENDURO",175,254,.345f,97,32,.249f,17)};
+            new Spec("Falcon","FALCON ENDURO",175,254,.345f,126,32,.249f,17)};
         // Gear reduction including final drive. Top gear reaches the limiter at the design speed.
         static readonly float[] ratios={.86f,.252f,.388f,.554f,.713f,.864f,1};
         public float Ratio(int gear)=>6100*radius*.37699112f/(max*(gear<0?.219f:ratios[gear]));
@@ -47,45 +47,6 @@ namespace Roaming
             if(wet>.49f||w.moisture[i]>177)return Road.Mud;
             if(w.road[i]!=0||w.cover[i]<96)return Road.Dirt;
             return Road.Grass;
-        }
-    }
-
-    public struct Parking
-    {
-        public int cell,model,heading;
-        public float x,z;
-        public static List<Parking> Plan(Land w)
-        {
-            var result=new List<Parking>();
-            if(w.cfg.version<2)return result;
-            var blocked=new HashSet<int>{w.spawn,w.goal,w.exit,w.cache,w.document,w.document-w.stride};
-            foreach(var g in w.guards)blocked.Add(g.cell);
-            var rng=new Stream64(w.cfg.seed^0x9c891faf67345201UL,StreamId.DetailsSeed,77231);
-            int[] dx={1,0,-1,0},dz={0,1,0,-1};
-            int first=1+rng.Pick(4);
-            for(int pass=0;pass<2;pass++)
-            foreach(var town in w.towns)
-            {
-                int start=rng.Pick(4);
-                for(int j=0;j<24;j++)
-                {
-                    int side=(j+start)%4,k=1+(j/4)%2;
-                    float shoulder=j<8?1.66f:j<16?-1.66f:0;
-                    int i=town.cell+k*(dx[side]+dz[side]*w.stride);
-                    if(blocked.Contains(i)||!w.Clear(i)||w.road[i]!=2)continue;
-                    float x=(w.X(i)-w.n/2)*w.step+dz[side]*shoulder;
-                    float z=(w.Z(i)-w.n/2)*w.step-dx[side]*shoulder;
-                    float y=w.Surface(x,z);bool valid=true;
-                    for(int c=-1;c<=1;c+=2)for(int d=-1;d<=1;d+=2)
-                        if(Math.Abs(w.Surface(x+dx[side]*c*2.5f+dz[side]*d,z+dz[side]*c*2.5f+dx[side]*d)-y)>(j>=16?.83f:.36f))valid=false;
-                    if(!valid)continue;
-                    int index=result.Count;
-                    result.Add(new Parking{cell=i,x=x,z=z,heading=90-90*side,model=index==0?0:index<5?1+(first+index-2)%4:rng.Pick(5)});
-                    blocked.Add(i);break;
-                }
-                if(result.Count>=Math.Max(5,w.towns.Count))return result;
-            }
-            return result;
         }
     }
 }

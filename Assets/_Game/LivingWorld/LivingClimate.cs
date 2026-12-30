@@ -96,7 +96,7 @@ public sealed class LivingClimate : MonoBehaviour
         if(state==9 && Time.time>thunder)
         {
             flash=1;thunder=Time.time+13+skySeed.Pick(25);
-            if(storm)storm.PlayDelayed(1.38);
+            if(storm)storm.PlayDelayed(1.38f);
         }
         flash=Mathf.MoveTowards(flash,0,dt*3.8f);
         sun.transform.rotation=Quaternion.Euler(5+Mathf.Abs(altitude)*55,20+hours*7.5f+(dark?180:0),0);
