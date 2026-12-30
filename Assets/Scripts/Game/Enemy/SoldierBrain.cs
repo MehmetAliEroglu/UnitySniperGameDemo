@@ -282,7 +282,7 @@ public partial class SoldierBrain : MonoBehaviour
             awareness += dt / detectTime * mult;
             lastKnownPlayerPos = player.transform.position;
 
-            if (awareness >= 1f) EnterCombat(false);
+            if (awareness >= 1f) { if (!preview) GameEvents.RaiseDetection(); EnterCombat(false); }
             else if (awareness >= 0.35f && state == State.Patrol) SetState(State.Suspicious);
         }
         else

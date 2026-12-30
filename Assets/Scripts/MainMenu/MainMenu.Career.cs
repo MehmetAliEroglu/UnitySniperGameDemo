@@ -67,6 +67,7 @@ public partial class MainMenu
         footerLayout.childControlWidth = footerLayout.childControlHeight = false;
         UIKit.Layout(footer, 64f);
         UIKit.Button(footer, "GERİ", () => ShowView(mainView), new Vector2(220f, 56f));
+        UIKit.Button(footer, "GÖREV GEÇMİŞİ", ReportScreen.History, new Vector2(340f, 56f));
         return view;
     }
 
@@ -182,9 +183,7 @@ public partial class MainMenu
     // ---------------------------------------------------------------------
     void BuildMastery()
     {
-        RectTransform list = UIKit.Rect("List", careerContent);
-        UIKit.Stretch(list);
-        UIKit.VerticalLayout(list.gameObject, 0, 8f, TextAnchor.UpperLeft, false);
+        RectTransform list = ScrollList(careerContent,0);
 
         var info = UIKit.Text(list, $"<color={Grey}>Ustalık puanı: öldürme 1 · kafadan vuruş +1 · 200 m üstü +1. Seviyeler kaplama ve kalıcı bonus açar.</color>", 17f, Color.white);
         UIKit.Layout(info, 28f);
@@ -271,7 +270,7 @@ public partial class MainMenu
     // ---------------------------------------------------------------------
     void BuildRecords()
     {
-        int shots = Career.Counter("shots"), hits = Career.Counter("hits");
+        int shots = Career.Counter("shots"), hits = Mathf.Min(shots, Career.Counter("hits"));
         int played = Career.Counter("missions_played"), won = Career.Counter("missions_won");
         string acc = shots > 0 ? $"%{Mathf.RoundToInt(hits * 100f / shots)}" : "-";
         string M(float v) => v > 0f ? $"{Mathf.RoundToInt(v)} m" : "-";

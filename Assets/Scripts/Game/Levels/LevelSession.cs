@@ -23,12 +23,13 @@ public static class LevelSession
     public static bool IsSurvival { get; private set; }
     /// <summary>Atış poligonu / serbest mod oynanıyor mu?</summary>
     public static bool IsSandbox { get; private set; }
-    public static LevelInfo Current => IsSandbox ? LevelCatalog.Range : IsSurvival ? LevelCatalog.Survival : LevelCatalog.Get(CurrentIndex);
-    public static bool HasNext => !IsSurvival && !IsSandbox && CurrentIndex + 1 < LevelCatalog.Count;
+    public static LevelInfo Current => OperationSession.Active ? OperationSession.Info : IsSandbox ? LevelCatalog.Range : IsSurvival ? LevelCatalog.Survival : LevelCatalog.Get(CurrentIndex);
+    public static bool HasNext => !OperationSession.Active && !IsSurvival && !IsSandbox && CurrentIndex + 1 < LevelCatalog.Count;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
     {
+        OperationSession.Clear();
         CurrentIndex = 0;
         IsSurvival = false;
         IsSandbox = false;
@@ -36,6 +37,7 @@ public static class LevelSession
 
     public static void PlaySurvival()
     {
+        OperationSession.Clear();
         IsSurvival = true;
         IsSandbox = false;
         LoadScene(GameSceneName);
@@ -43,6 +45,7 @@ public static class LevelSession
 
     public static void PlaySandbox()
     {
+        OperationSession.Clear();
         IsSandbox = true;
         IsSurvival = false;
         LoadScene(GameSceneName);
@@ -63,9 +66,17 @@ public static class LevelSession
 
     public static void Play(int index)
     {
+        OperationSession.Clear();
         IsSurvival = false;
         IsSandbox = false;
         CurrentIndex = Mathf.Clamp(index, 0, LevelCatalog.Count - 1);
+        LoadScene(GameSceneName);
+    }
+
+    public static void PlayOperation(Operations.Land layout)
+    {
+        IsSurvival = IsSandbox = false;
+        OperationSession.Select(layout);
         LoadScene(GameSceneName);
     }
 

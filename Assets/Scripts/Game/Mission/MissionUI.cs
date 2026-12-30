@@ -210,7 +210,7 @@ public class MissionUI : MonoBehaviour
 
     void ShowCareer()
     {
-        careerResult = CareerTracker.LastResult;
+        careerResult = OperationSession.Active ? null : CareerTracker.LastResult;
         careerPanel.gameObject.SetActive(careerResult != null);
         if (careerResult == null) return;
         CareerResult r = careerResult;
@@ -418,7 +418,7 @@ public class MissionUI : MonoBehaviour
     void ShowResult()
     {
         bool success = mission.State == MissionManager.MissionState.Success;
-        if (paused) SetPaused(false);
+        if (paused) { paused = false; pauseGroup.interactable = pauseGroup.blocksRaycasts = false; }
 
         resultHeader.text = success ? "GÖREV TAMAMLANDI" : "GÖREV BAŞARISIZ";
         resultHeader.color = success ? UIKit.Gold : UIKit.Red;
@@ -448,7 +448,7 @@ public class MissionUI : MonoBehaviour
             $"Etkisiz hale getirilen<pos=60%><b>{mission.Kills}</b>\n" +
             $"Kafadan vuruş<pos=60%><b>{mission.Headshots}</b>\n" +
             $"En uzun atış<pos=60%><b>{Mathf.RoundToInt(mission.LongestShot)} m</b>\n" +
-            $"İsabet<pos=60%><b>%{Mathf.RoundToInt(mission.Accuracy * 100f)}</b>  <color={GreyHex}>({mission.EnemyHits}/{mission.ShotsFired})</color>";
+            $"İsabet<pos=60%><b>%{Mathf.RoundToInt(mission.Accuracy * 100f)}</b>  <color={GreyHex}>({mission.SuccessfulShots}/{mission.ShotsFired})</color>";
 
         var sb = new StringBuilder();
         foreach (Objective o in mission.Objectives)
@@ -469,6 +469,11 @@ public class MissionUI : MonoBehaviour
         starsAnnounced = 0;
         foreach (Image s in stars) s.transform.localScale = Vector3.zero;
         ShowCareer();
+        if (mission.Record != null)
+        {
+            ReportScreen.Open(mission);
+            // Keep the legacy result as an optional fallback behind the new report.
+        }
     }
 
     void AnimateResult(float dt)

@@ -1,0 +1,253 @@
+{
+  "DressForm.fbx": {
+    "meshes": 5,
+    "bones": 53
+  },
+  "Commander.fbx": {
+    "meshes": 12,
+    "bones": 53,
+    "Commander_Carbine_D0": {
+      "medianStretch": 1.01,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 0
+    },
+    "Commander_Cloth_D0": {
+      "medianStretch": 1.25,
+      "p95Stretch": 2.76,
+      "trianglesOver10x": 368
+    },
+    "Commander_Kit_D0": {
+      "medianStretch": 1.04,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 208
+    }
+  },
+  "Elite.fbx": {
+    "meshes": 12,
+    "bones": 53,
+    "Elite_Carbine_D0": {
+      "medianStretch": 1.01,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 0
+    },
+    "Elite_Kit_D0": {
+      "medianStretch": 1.04,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 362
+    },
+    "Elite_Cloth_D0": {
+      "medianStretch": 1.24,
+      "p95Stretch": 2.33,
+      "trianglesOver10x": 368
+    }
+  },
+  "EliteSniper.fbx": {
+    "meshes": 13,
+    "bones": 53,
+    "EliteSniper_Cloth_D0": {
+      "medianStretch": 1.23,
+      "p95Stretch": 2.34,
+      "trianglesOver10x": 415
+    },
+    "EliteSniper_Kit_D0": {
+      "medianStretch": 1.24,
+      "p95Stretch": 2.4,
+      "trianglesOver10x": 289
+    },
+    "EliteSniper_Carbine_D0": {
+      "medianStretch": 1.01,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 0
+    }
+  },
+  "Heavy.fbx": {
+    "meshes": 12,
+    "bones": 53,
+    "Heavy_Kit_D0": {
+      "medianStretch": 1.04,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 362
+    },
+    "Heavy_Carbine_D0": {
+      "medianStretch": 1.01,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 0
+    },
+    "Heavy_Cloth_D0": {
+      "medianStretch": 1.24,
+      "p95Stretch": 2.34,
+      "trianglesOver10x": 368
+    }
+  },
+  "MasterSniper.fbx": {
+    "meshes": 13,
+    "bones": 53,
+    "MasterSniper_Carbine_D0": {
+      "medianStretch": 1.01,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 0
+    },
+    "MasterSniper_Cloth_D0": {
+      "medianStretch": 1.23,
+      "p95Stretch": 2.33,
+      "trianglesOver10x": 415
+    },
+    "MasterSniper_Kit_D0": {
+      "medianStretch": 1.29,
+      "p95Stretch": 2.41,
+      "trianglesOver10x": 161
+    }
+  },
+  "Operations.fbx": {
+    "meshes": 12,
+    "bones": 53,
+    "Operations_Cloth_D0": {
+      "medianStretch": 1.24,
+      "p95Stretch": 2.33,
+      "trianglesOver10x": 368
+    },
+    "Operations_Kit_D0": {
+      "medianStretch": 1.04,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 362
+    },
+    "Operations_Carbine_D0": {
+      "medianStretch": 1.01,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 0
+    }
+  },
+  "Rifleman.fbx": {
+    "meshes": 12,
+    "bones": 53,
+    "Rifleman_Carbine_D0": {
+      "medianStretch": 1.01,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 0
+    },
+    "Rifleman_Cloth_D0": {
+      "medianStretch": 1.24,
+      "p95Stretch": 2.33,
+      "trianglesOver10x": 368
+    },
+    "Rifleman_Kit_D0": {
+      "medianStretch": 1.03,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 234
+    }
+  },
+  "Scout.fbx": {
+    "meshes": 12,
+    "bones": 53,
+    "Scout_Cloth_D0": {
+      "medianStretch": 1.25,
+      "p95Stretch": 2.34,
+      "trianglesOver10x": 373
+    },
+    "Scout_Kit_D0": {
+      "medianStretch": 1.06,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 337
+    },
+    "Scout_Carbine_D0": {
+      "medianStretch": 1.01,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 0
+    }
+  },
+  "Sniper.fbx": {
+    "meshes": 13,
+    "bones": 53,
+    "Sniper_Carbine_D0": {
+      "medianStretch": 1.01,
+      "p95Stretch": 1.96,
+      "trianglesOver10x": 0
+    },
+    "Sniper_Kit_D0": {
+      "medianStretch": 1.14,
+      "p95Stretch": 2.31,
+      "trianglesOver10x": 161
+    },
+    "Sniper_Cloth_D0": {
+      "medianStretch": 1.23,
+      "p95Stretch": 2.35,
+      "trianglesOver10x": 419
+    }
+  },
+  "Commander_Modules.fbx": {
+    "meshes": 32,
+    "bones": 53
+  },
+  "EliteSniper_Modules.fbx": {
+    "meshes": 40,
+    "bones": 53
+  },
+  "Elite_Modules.fbx": {
+    "meshes": 41,
+    "bones": 53
+  },
+  "Heavy_Modules.fbx": {
+    "meshes": 42,
+    "bones": 53
+  },
+  "MasterSniper_Modules.fbx": {
+    "meshes": 39,
+    "bones": 53
+  },
+  "Operations_Modules.fbx": {
+    "meshes": 40,
+    "bones": 53
+  },
+  "Rifleman_Modules.fbx": {
+    "meshes": 37,
+    "bones": 53
+  },
+  "Scout_Modules.fbx": {
+    "meshes": 37,
+    "bones": 53
+  },
+  "Sniper_Modules.fbx": {
+    "meshes": 39,
+    "bones": 53
+  },
+  "Commander_Head.fbx": {
+    "meshes": 2,
+    "bones": 53
+  },
+  "EliteSniper_Head.fbx": {
+    "meshes": 2,
+    "bones": 53
+  },
+  "Elite_Head.fbx": {
+    "meshes": 2,
+    "bones": 53
+  },
+  "Heavy_Head.fbx": {
+    "meshes": 2,
+    "bones": 53
+  },
+  "MasterSniper_Head.fbx": {
+    "meshes": 2,
+    "bones": 53
+  },
+  "Operations_Head.fbx": {
+    "meshes": 2,
+    "bones": 53
+  },
+  "Rifleman_Head.fbx": {
+    "meshes": 2,
+    "bones": 53
+  },
+  "Scout_Head.fbx": {
+    "meshes": 2,
+    "bones": 53
+  },
+  "Sniper_Head.fbx": {
+    "meshes": 2,
+    "bones": 53
+  },
+  "Seasonal.fbx": {
+    "meshes": 8,
+    "bones": 53
+  }
+}

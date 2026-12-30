@@ -36,6 +36,8 @@ public class SurvivalDirector : MonoBehaviour
     public float BreakRemaining => Mathf.Max(0f, breakTimer);
     public int EnemiesLeft => alive.Count + toSpawn + PendingRaidCrew;
 
+    public Vector3 DefencePoint => plan.center;
+    public float DefenceRadius => plan.breachRadius;
     SurvivalPlan plan;
     SoldierStyle style;
     Transform root;
@@ -201,7 +203,7 @@ public class SurvivalDirector : MonoBehaviour
             yaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg,
             route = new[] { position }
         };
-        SoldierBrain s = SoldierFactory.Create(spawn, style, root, sightRange, false);
+        SoldierBrain s = SoldierFactory.Create(spawn, style, root, sightRange, false, armored);
         if (!s) return;
         if (s.TryGetComponent(out EnemyHealth eh)) eh.destroyDelay = 40f;   // cesetler birikmesin
         if (armored)

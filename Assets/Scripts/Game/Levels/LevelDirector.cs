@@ -21,6 +21,7 @@ public static class LevelDirector
     // sceneLoaded: sahnedeki objelerin Awake'inden SONRA, Start'ından ÖNCE çağrılır.
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (scene.name == LevelSession.MenuSceneName) OperationSession.Clear();
         if (scene.name != LevelSession.GameSceneName) return;
 
         // Önemli: sahne geçişi sırasında "aktif sahne" hâlâ menü olabilir. Yeni objeler aktif sahneye
@@ -42,6 +43,7 @@ public static class LevelDirector
 
     static void Apply(LevelInfo info, Scene scene)
     {
+        var operationRoots = OperationSession.Active ? scene.GetRootGameObjects() : null;
         GameEvents.ResetLevelState();
         GameTime.SetPaused(false);
 
@@ -58,7 +60,7 @@ public static class LevelDirector
         SoldierBrain.PlayerDetectionMultiplier = Career.DetectionMultiplier;
         SoldierBrain.AlarmDelayMultiplier = Career.AlarmDelayMultiplier;
         SoldierBrain.ProneDetectionMultiplier = Career.ProneDetectionMultiplier;
-        if (!info.sandbox) CareerTracker.Create();   // poligonda XP/meydan okuma çiftliği olmasın
+        if (!info.sandbox && !OperationSession.Active) CareerTracker.Create();   // poligonda XP/meydan okuma çiftliği olmasın
 
         if (player)
         {
@@ -80,6 +82,13 @@ public static class LevelDirector
         MusicDirector.Create(info.theme, false);
         AmbienceDirector.Create(info.theme, info.theme == WorldTheme.NightBase ? new Vector3(0f, 0f, 150f) : (Vector3?)null);
         if (player) EnemyTag.HideLayerFrom(player.playerCamera);   // işaret ikonları sadece haritada
+
+        if (OperationSession.Active)
+        {
+            DisableHandmadeContent(scene, operationRoots);
+            OperationWorld.Build(mission, player);
+            return;
+        }
 
         if (info.theme == WorldTheme.Training)
         {
@@ -133,13 +142,15 @@ public static class LevelDirector
     /// Elle yapılmış eğitim içeriğini (zemin, ağaçlar, eski düşmanlar, merdiven) kapatır.
     /// Oyuncu, kameralar, arayüz, ışık, post-process ve görev objesi kalır.
     /// </summary>
-    static void DisableHandmadeContent(Scene scene)
+    static void DisableHandmadeContent(Scene scene, GameObject[] initialRoots = null)
     {
-        foreach (GameObject go in scene.GetRootGameObjects())
+        foreach (GameObject go in initialRoots ?? scene.GetRootGameObjects())
         {
             if (!go.activeSelf) continue;
             bool keep =
+                (OperationSession.Active && go.GetComponentInChildren<FullMapController>(true)) ||
                 go.GetComponentInChildren<FixedControllerPro>(true) ||
+                go.GetComponent<CareerTracker>() ||
                 go.GetComponentInChildren<MissionManager>(true) ||
                 go.GetComponentInChildren<Canvas>(true) ||
                 go.GetComponentInChildren<UnityEngine.EventSystems.EventSystem>(true) ||

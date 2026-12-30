@@ -9,15 +9,29 @@ public interface IKeepAliveOnDeath
 }
 
 /// <summary>
-/// Hazır karakter modelinin animasyonlarını Playables API ile oynatır (Animator Controller gerekmez).
-/// Idle / Walk (koşuda hızlandırılmış) / Shoot / Hit / Sit (siperde çömelme) arasında yumuşak geçiş yapar.
-/// Ölünce vurulma pozunda donar; gövde fizikle devrilir.
+/// Yeni iskelet KuzgunMixer ile, eski modeller kendi klipleriyle oynatılır.
+/// Ragdoll devreye girdiğinde grafiğin kemiklere yazması durur.
 /// </summary>
 public class SoldierAnimator : MonoBehaviour, IKeepAliveOnDeath
 {
     enum Clip { Idle, Walk, Shoot, Hit, Sit, Count }
 
     PlayableGraph graph;
+    KuzgunMixer kuzgun;
+
+    public static SoldierAnimator CreateKuzgun(SoldierBrain owner, KuzgunVisual look)
+    {
+        var controller = owner.gameObject.AddComponent<SoldierAnimator>();
+        controller.graph = PlayableGraph.Create(owner.name + "_Kuzgun");
+        controller.kuzgun = new KuzgunMixer(controller.graph, owner, look);
+        controller.graph.Play();
+        controller.graph.Evaluate(0);
+        controller.ready = true;
+        return controller;
+    }
+
+    public bool PlayVisual(string clipName) => !dead && kuzgun != null && kuzgun.Play(clipName);
+
     AnimationMixerPlayable mixer;
     readonly AnimationClipPlayable[] playables = new AnimationClipPlayable[(int)Clip.Count];
     readonly AnimationClip[] clips = new AnimationClip[(int)Clip.Count];
@@ -90,6 +104,7 @@ public class SoldierAnimator : MonoBehaviour, IKeepAliveOnDeath
     public void TriggerShoot()
     {
         if (!ready || dead) return;
+        if (kuzgun != null) { kuzgun.Play("RifleFire"); return; }
         shootTimer = Mathf.Min(0.6f, clips[(int)Clip.Shoot].length);
         playables[(int)Clip.Shoot].SetTime(0.0);
     }
@@ -97,6 +112,7 @@ public class SoldierAnimator : MonoBehaviour, IKeepAliveOnDeath
     public void TriggerHit()
     {
         if (!ready || dead) return;
+        if (kuzgun != null) { kuzgun.Play("HitReaction"); return; }
         hitTimer = Mathf.Min(0.5f, clips[(int)Clip.Hit].length);
         playables[(int)Clip.Hit].SetTime(0.0);
     }
@@ -111,13 +127,20 @@ public class SoldierAnimator : MonoBehaviour, IKeepAliveOnDeath
 
     public void OnOwnerDied()
     {
-        if (GetComponent<Ragdoll>()) { StopForRagdoll(); return; }
+        if (kuzgun != null || GetComponent<Ragdoll>()) { StopForRagdoll(); return; }
         if (!ready || dead) return;
         dead = true;
         deathTimer = 0.18f;
         playables[(int)Clip.Hit].SetTime(0.05);
         for (int i = 0; i < weights.Length; i++) weights[i] = i == (int)Clip.Hit ? 1f : 0f;
         ApplyWeights();
+    }
+
+    // Crossfading two valid baked poses can briefly put the sole below the
+    // root plane. Correct only that blend after Playables has evaluated.
+    void LateUpdate()
+    {
+        if (ready && !dead) kuzgun?.AfterPose();
     }
 
     void Update()
@@ -133,7 +156,9 @@ public class SoldierAnimator : MonoBehaviour, IKeepAliveOnDeath
             return;
         }
 
-        // Hedef klip
+        if (kuzgun != null) { kuzgun.Tick(moveSpeed, crouched, dt); return; }
+
+        // Eski modellerin klipleri
         Clip target;
         if (hitTimer > 0f) { hitTimer -= dt; target = Clip.Hit; }
         else if (shootTimer > 0f) { shootTimer -= dt; target = Clip.Shoot; }

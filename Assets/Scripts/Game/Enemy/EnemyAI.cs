@@ -266,6 +266,7 @@ public class EnemyAI : MonoBehaviour
     void ChangeState(State newState)
     {
         if (currentState == newState) return;
+        if (newState == State.Chase && currentState != State.Attack) GameEvents.RaiseDetection();
 
         // State deðiþimi sýrasýnda timer'larý sýfýrla
         switch (newState)

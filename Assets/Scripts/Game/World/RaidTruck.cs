@@ -20,6 +20,7 @@ public class RaidTruck : MonoBehaviour, IKeepAliveOnDeath
     public static RaidTruck Create(Vector3 from, Vector3 to, Transform root, int crew, SurvivalDirector director)
     {
         ConvoyVehicle v = ConvoyVehicle.Create("Cars/truck", 7.2f, 300f, root, "RaidTruck", 0.95f);
+        if (MissionManager.Instance) MissionManager.Instance.Record?.TrackVehicle(v);
         var truck = v.gameObject.AddComponent<RaidTruck>();
         truck.vehicle = v;
         truck.director = director;

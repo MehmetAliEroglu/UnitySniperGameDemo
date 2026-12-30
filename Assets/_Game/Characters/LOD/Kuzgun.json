@@ -1,0 +1,173 @@
+{
+  "Rifleman": {
+    "triangles": [
+      38062,
+      20567,
+      7888,
+      2102
+    ],
+    "modules": {
+      "headgear": 1,
+      "vest": 1,
+      "pack": 1,
+      "gloves": 1,
+      "boots": 1,
+      "eyewear": 0,
+      "mask": 0,
+      "build": 1,
+      "portrait": 0
+    }
+  },
+  "Sniper": {
+    "triangles": [
+      44568,
+      22977,
+      9109,
+      2459
+    ],
+    "modules": {
+      "headgear": 0,
+      "vest": 2,
+      "pack": 2,
+      "gloves": 3,
+      "boots": 3,
+      "eyewear": 0,
+      "mask": 1,
+      "build": 0.97,
+      "portrait": 1
+    }
+  },
+  "Elite": {
+    "triangles": [
+      40448,
+      20566,
+      7885,
+      2080
+    ],
+    "modules": {
+      "headgear": 2,
+      "vest": 3,
+      "pack": 1,
+      "gloves": 2,
+      "boots": 2,
+      "eyewear": 1,
+      "mask": 2,
+      "build": 1.03,
+      "portrait": 2
+    }
+  },
+  "Heavy": {
+    "triangles": [
+      41504,
+      20557,
+      7829,
+      2055
+    ],
+    "modules": {
+      "headgear": 3,
+      "vest": 4,
+      "pack": 3,
+      "gloves": 2,
+      "boots": 2,
+      "eyewear": 2,
+      "mask": 3,
+      "build": 1.14,
+      "portrait": 3
+    }
+  },
+  "Scout": {
+    "triangles": [
+      37534,
+      20576,
+      7899,
+      2152
+    ],
+    "modules": {
+      "headgear": 4,
+      "vest": 2,
+      "pack": 2,
+      "gloves": 1,
+      "boots": 3,
+      "eyewear": 0,
+      "mask": 0,
+      "build": 0.94,
+      "portrait": 4
+    }
+  },
+  "Commander": {
+    "triangles": [
+      36126,
+      20635,
+      7976,
+      2209
+    ],
+    "modules": {
+      "headgear": 6,
+      "vest": 0,
+      "pack": 0,
+      "gloves": 1,
+      "boots": 1,
+      "eyewear": 0,
+      "mask": 0,
+      "build": 1.02,
+      "portrait": 5
+    }
+  },
+  "Operations": {
+    "triangles": [
+      40816,
+      20566,
+      7883,
+      2074
+    ],
+    "modules": {
+      "headgear": 5,
+      "vest": 3,
+      "pack": 1,
+      "gloves": 2,
+      "boots": 2,
+      "eyewear": 3,
+      "mask": 3,
+      "build": 1,
+      "portrait": 2
+    }
+  },
+  "EliteSniper": {
+    "triangles": [
+      48316,
+      22978,
+      9093,
+      2458
+    ],
+    "modules": {
+      "headgear": 0,
+      "vest": 2,
+      "pack": 2,
+      "gloves": 3,
+      "boots": 3,
+      "eyewear": 1,
+      "mask": 2,
+      "build": 0.985,
+      "portrait": 3
+    }
+  },
+  "MasterSniper": {
+    "triangles": [
+      50696,
+      22977,
+      9102,
+      2453
+    ],
+    "modules": {
+      "headgear": 0,
+      "vest": 2,
+      "pack": 2,
+      "gloves": 3,
+      "boots": 3,
+      "eyewear": 0,
+      "mask": 1,
+      "build": 1.04,
+      "portrait": 6
+    }
+  }
+}

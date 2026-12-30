@@ -66,17 +66,14 @@ public class EnemyHealth : MonoBehaviour, IDamageable
         }
 
         // Yapay zekâyı ve yön bulmayı kapat, gövdeyi fiziğe bırak.
-        // AI scriptleri bu objede ya da bir üst objede olabilir; hangi isimde olursa olsun
-        // (EnemyAI, navmeshagent, ileride eklenecekler) bu script dışındaki tüm davranışları durdur.
+        // SoldierFactory sağlığı aktörün köküne takar. Üst nesneler dünyaya veya konvoya aittir.
         foreach (var mb in GetComponentsInChildren<MonoBehaviour>())
         {
             if (mb == this) continue;
             if (mb is IKeepAliveOnDeath keep) { keep.OnOwnerDied(); continue; }
             mb.enabled = false;
         }
-        foreach (var mb in GetComponentsInParent<MonoBehaviour>()) if (mb != this && !(mb is IKeepAliveOnDeath)) mb.enabled = false;
         foreach (var agent in GetComponentsInChildren<NavMeshAgent>()) agent.enabled = false;
-        foreach (var agent in GetComponentsInParent<NavMeshAgent>()) agent.enabled = false;
         // Playables ile sürülen modeller (SoldierAnimator) vurulma pozunda kendileri donar
         if (GetComponent<IKeepAliveOnDeath>() == null)
             foreach (var anim in GetComponentsInChildren<Animator>()) anim.enabled = false;

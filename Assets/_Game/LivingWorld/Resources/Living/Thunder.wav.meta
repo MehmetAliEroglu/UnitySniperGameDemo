@@ -1,0 +1,8 @@
+fileFormatVersion: 2
+guid: b51f2fb06a0c5177951c29c7a2140b93
+AudioImporter:
+  serializedVersion: 7
+  forceToMono: 1
+  loadInBackground: 1
+  preloadAudioData: 1
+  ambisonic: 0

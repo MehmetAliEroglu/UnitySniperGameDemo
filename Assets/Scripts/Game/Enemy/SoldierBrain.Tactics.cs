@@ -56,6 +56,8 @@ public partial class SoldierBrain
     Vector3 assaultTarget;
 
     /// <summary>Hücum eden asker mi (hayatta kalma)?</summary>
+    public bool IsInCoverPose => tactic == Tactic.Hide;
+    public bool IsPeeking => tactic == Tactic.Peek;
     public bool IsAssaulting => assault;
 
     /// <summary>

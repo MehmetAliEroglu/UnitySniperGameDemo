@@ -148,7 +148,8 @@ public class Ragdoll : MonoBehaviour, IDeathReaction
         Part part = NewPart(bone, mass, parentBone);
         var sphere = bone.gameObject.AddComponent<SphereCollider>();
         Vector3 up;
-        if (TryFitBoneVolume(modelRoot, bone, out Vector3 center, out float fitted))
+        // Do not fit the sphere to camouflage, lenses or helmets.
+        if (!modelRoot.GetComponent<KuzgunVisual>() && TryFitBoneVolume(modelRoot, bone, out Vector3 center, out float fitted))
         {
             // Modelin gerçek kafası (kask dahil): stilize büyük kafalar da tam kaplanır
             sphere.center = center;
@@ -289,6 +290,8 @@ public class Ragdoll : MonoBehaviour, IDeathReaction
     void DropWeapon(Vector3 dir)
     {
         if (!weapon) return;
+        var visual = weapon.GetComponentInParent<KuzgunVisual>();
+        if (visual) visual.ReleaseWeapon();
         weapon.SetParent(transform.parent, true);
         var col = weapon.gameObject.AddComponent<BoxCollider>();
         col.size = new Vector3(0.08f, 0.12f, 0.9f);

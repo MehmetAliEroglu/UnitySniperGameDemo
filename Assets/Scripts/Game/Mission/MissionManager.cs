@@ -53,7 +53,9 @@ public class MissionManager : MonoBehaviour
     public int Headshots { get; private set; }
     public int ShotsFired { get; private set; }
     public int EnemyHits { get; private set; }
-    public float Accuracy => ShotsFired > 0 ? (float)EnemyHits / ShotsFired : 0f;
+    public MissionRecord Record { get; private set; }
+    public int SuccessfulShots => Record != null ? Record.EnemyShots : Mathf.Min(ShotsFired, EnemyHits);
+    public float Accuracy => ShotsFired > 0 ? Mathf.Clamp01((float)SuccessfulShots / ShotsFired) : 0f;
     public int Score { get; private set; }
     /// <summary>Bu görevden kazanılan kredi (cephanelikte harcanır).</summary>
     public int CreditsEarned { get; private set; }
@@ -119,6 +121,7 @@ public class MissionManager : MonoBehaviour
         GameEvents.PlayerDied += OnPlayerDied;
         GameEvents.KillConfirmed += OnKillConfirmed;
 
+        Record = new MissionRecord(this);
         ui = MissionUI.Create(this);
         GameHUD.Create(this);
         Evaluate();
@@ -126,6 +129,7 @@ public class MissionManager : MonoBehaviour
 
     void OnDestroy()
     {
+        Record?.Detach();
         GameEvents.EnemyKilled -= OnEnemyKilled;
         GameEvents.ShotFired -= OnShotFired;
         GameEvents.ShotHit -= OnShotHit;
@@ -142,6 +146,7 @@ public class MissionManager : MonoBehaviour
         if (!IsPlaying || GameTime.Paused) return;
 
         ElapsedTime += Time.deltaTime;
+        Record?.Tick();
         foreach (Objective o in objectives) o.Tick(Time.deltaTime);
         Evaluate();
     }
@@ -210,7 +215,7 @@ public class MissionManager : MonoBehaviour
             foreach (Objective o in objectives)
                 if (o.optional && o.State == Objective.Status.Completed) bonus++;
             Stars = Mathf.Clamp(1 + bonus, 1, 3);
-            IsNewBest = LevelProgress.SubmitStars(levelId, Stars);
+            IsNewBest = !OperationSession.Active && LevelProgress.SubmitStars(levelId, Stars);
 
             AddEndBonus("Görev tamamlandı", 500);
             if (!GameEvents.AlarmActive) AddEndBonus("Hayalet: alarm çalmadı", 400);
@@ -220,9 +225,13 @@ public class MissionManager : MonoBehaviour
 
         // Kredi: başarıda puanın tamamı, başarısızlıkta dörtte biri
         CreditsEarned = success || survivalMode ? Score : Mathf.RoundToInt(Score * 0.25f);
-        if (CreditsEarned > 0) Progression.AddCredits(CreditsEarned);
+        if (OperationSession.Active) CreditsEarned = 0; // operation ledger handles the only payout
+        else if (CreditsEarned > 0) Progression.AddCredits(CreditsEarned);
 
         MissionFinished?.Invoke();
+        try { Record?.Finish(); }
+        catch (Exception error) { Debug.LogException(error); }
+        if (OperationSession.Active && Record != null) CreditsEarned = Record.data.credits;
         ObjectivesChanged?.Invoke();
         StartCoroutine(EndSequence(success));
     }

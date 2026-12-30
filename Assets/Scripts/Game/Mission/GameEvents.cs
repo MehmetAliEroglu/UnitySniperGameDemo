@@ -40,6 +40,8 @@ public static class GameEvents
     public static event Action<float, Vector3> PlayerDamaged;
     /// <summary>Oyuncu öldü.</summary>
     public static event Action PlayerDied;
+    public static event Action PlayerDetected;
+    public static void RaiseDetection() => PlayerDetected?.Invoke();
 
     /// <summary>Bu sahnede alarm çaldı mı?</summary>
     public static bool AlarmActive { get; private set; }
@@ -56,6 +58,7 @@ public static class GameEvents
         BodyFound = null;
         AlarmRaised = null;
         PlayerDamaged = null;
+        PlayerDetected = null;
         PlayerDied = null;
         AlarmActive = false;
     }

@@ -93,8 +93,9 @@ public partial class MainMenu : MonoBehaviour
 
         fade.alpha = Mathf.MoveTowards(fade.alpha, fadeTarget, dt * 3f);
 
-        if (Input.GetKeyDown(KeyCode.Escape) && activeView != mainView) ShowView(mainView);
+        if (!ReportScreen.Visible && Input.GetKeyDown(KeyCode.Escape) && activeView != mainView) ShowView(mainView);
 
+        RotateWeapon();
         OrbitCamera(dt);
     }
 
@@ -209,6 +210,7 @@ public partial class MainMenu : MonoBehaviour
     void ShowView(CanvasGroup view)
     {
         activeView = view;
+        if (stage && view != armoryView) stage.SetActive(false);
         if (view == levelView) RefreshLevelCards();
         if (view == armoryView) RefreshArmory();
         if (view == careerView) RefreshCareer();
@@ -240,6 +242,8 @@ public partial class MainMenu : MonoBehaviour
         UIKit.Button(col, "AYARLAR", () => ShowView(settingsView), new Vector2(420f, 64f));
         UIKit.Button(col, "ÇIKIŞ", QuitGame, new Vector2(420f, 64f));
 
+        UIKit.Button(view.transform, "PROCEDURAL OPERATIONS", OperationMenu.Open, new Vector2(415, 62), 20)
+            .GetComponent<RectTransform>().anchoredPosition = new Vector2(620, -410);
         int totalStars = LevelCatalog.Levels.Sum(l => LevelProgress.GetBestStars(l.id));
         var progress = UIKit.Text(col, $"<color=#FFC74D>◊</color> {totalStars} / {LevelCatalog.Count * 3} yıldız", 20f, UIKit.TextDim);
         UIKit.Layout(progress, 40f);
@@ -441,8 +445,12 @@ public partial class MainMenu : MonoBehaviour
         }
 
         // Öğe listesi
-        armoryList = UIKit.Rect("List", panel);
-        UIKit.VerticalLayout(armoryList.gameObject, 0, 8f);
+        panel.anchorMin = new Vector2(.025f,.5f);
+        panel.anchorMax = new Vector2(.622f,.5f);
+        panel.sizeDelta = Vector2.zero;
+        panel.anchoredPosition = new Vector2(0,-60);
+        armoryList = ScrollList(panel,550);
+        CreateStudio(view.transform);
 
         RectTransform footer = UIKit.Rect("Footer", panel);
         var footerLayout = footer.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -454,6 +462,10 @@ public partial class MainMenu : MonoBehaviour
 
     void RefreshArmory()
     {
+        bool weapons = armoryCategory == ArmoryCategory.Weapon;
+        studio.gameObject.SetActive(weapons);
+        if (weapons) ShowWeapon(shown ?? Armory.Get(Progression.EquippedWeaponId));
+        else if (stage) stage.SetActive(false);
         armoryCredits.text = $"<color=#FFC74D>{Progression.Credits:N0}</color> <size=18><color=#9A9A9A>KREDİ</color></size>";
         foreach (var (bg, cat) in armoryTabs)
             bg.color = cat == armoryCategory ? new Color(1f, 0.78f, 0.3f, 0.35f) : new Color(1f, 1f, 1f, 0.08f);
@@ -471,7 +483,20 @@ public partial class MainMenu : MonoBehaviour
         UIKit.Layout(card, 104f);
         card.gameObject.AddComponent<Image>().color = equipped ? new Color(1f, 0.78f, 0.3f, 0.16f) : new Color(1f, 1f, 1f, 0.05f);
 
-        var name = UIKit.Text(card, item.name + (equipped ? "  <size=15><color=#FFC74D>SEÇİLİ</color></size>" : ""), 25f, Color.white, TextAlignmentOptions.TopLeft, true);
+        if (item.category == ArmoryCategory.Weapon)
+        {
+            var inspect = card.gameObject.AddComponent<Button>();
+            inspect.targetGraphic = card.GetComponent<Image>();
+            inspect.onClick.AddListener(()=>ShowWeapon(item));
+            if (item.legendary)
+            {
+                var border=card.gameObject.AddComponent<Outline>();
+                border.effectDistance=new Vector2(2,-2);
+                border.effectColor=UIKit.Gold;
+                border.useGraphicAlpha=false;
+            }
+        }
+        var name = UIKit.Text(card, (item.legendary ? "<color=#EDBE69>LEGENDARY   /   </color>" : "") + item.name + (equipped ? "  <size=15><color=#FFC74D>SEÇİLİ</color></size>" : ""), 25f, Color.white, TextAlignmentOptions.TopLeft, true);
         name.rectTransform.anchorMin = new Vector2(0f, 0f);
         name.rectTransform.anchorMax = new Vector2(1f, 1f);
         name.rectTransform.offsetMin = new Vector2(20f, 10f);
@@ -492,8 +517,18 @@ public partial class MainMenu : MonoBehaviour
         {
             bool afford = Progression.Credits >= item.cost;
             label = afford ? $"SATIN AL  ·  {item.cost:N0}" : $"{item.cost:N0} KREDİ";
-            interactable = afford;
-            action = () => { if (Progression.Buy(item.id)) Sfx.PlayUI(Sfx.Star, 0.7f); RefreshArmory(); };
+            interactable = afford && Progression.Eligible(item);
+            if (!Progression.Eligible(item)) label = "KİLİTLİ   /   İNCELE";
+            action = () =>
+            {
+                if (Progression.Buy(item.id))
+                {
+                    Sfx.PlayUI(Sfx.Star, 0.7f);
+                    if (item.category == ArmoryCategory.Weapon) shown = item;
+                    if (item.legendary) LegendaryUnlock(item);
+                }
+                RefreshArmory();
+            };
         }
         else if (item.toggleable)
         {

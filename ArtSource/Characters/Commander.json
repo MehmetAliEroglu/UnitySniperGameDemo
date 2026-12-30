@@ -1,0 +1,43 @@
+{
+  "modules": [
+    "Jacket",
+    "Trousers.R",
+    "Cargo.R",
+    "Sleeve.R",
+    "Insignia.R",
+    "Trousers.L",
+    "Cargo.L",
+    "Sleeve.L",
+    "Insignia.L",
+    "Portrait5",
+    "Crop5",
+    "Glove1.R",
+    "Boot1.R",
+    "Glove1.L",
+    "Boot1.L",
+    "Belt",
+    "Gorget",
+    "Helmet6",
+    "Carbine",
+    "Sewing.R",
+    "BootTrim.R",
+    "Sewing.L",
+    "BootTrim.L",
+    "Service",
+    "Piping.R",
+    "CuffBinding.R",
+    "Laces.R",
+    "Piping.L",
+    "CuffBinding.L",
+    "Laces.L",
+    "Braids",
+    "PeakBraid"
+  ],
+  "raw": 36126,
+  "levels": [
+    36126,
+    20635,
+    7976,
+    2209
+  ]
+}

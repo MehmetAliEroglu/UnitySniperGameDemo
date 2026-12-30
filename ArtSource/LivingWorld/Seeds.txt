@@ -1,0 +1,11 @@
+100 trials, 0 failed
+200 trials, 0 failed
+300 trials, 0 failed
+400 trials, 0 failed
+500 trials, 0 failed
+600 trials, 0 failed
+700 trials, 0 failed
+800 trials, 0 failed
+900 trials, 0 failed
+1000 trials, 0 failed
+trials=1000 failures=0 retries=80 elapsedMs=311387 maxBuildMs=1370 peakSampledLiveBytes=5713688

@@ -177,7 +177,7 @@ public class CareerTracker : MonoBehaviour
 
         // Sayaçlar ve görev meydan okumaları
         Career.SetCounter("shots", Career.Counter("shots") + shots);
-        Career.SetCounter("hits", Career.Counter("hits") + hits);
+        Career.SetCounter("hits", Career.Counter("hits") + (m ? m.SuccessfulShots : Mathf.Min(shots,hits)));
         Count("missions_played");
         // Hayatta kalma: atlatılan dalgalar
         bool survival = m && m.survivalMode;
