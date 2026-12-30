@@ -34,3 +34,10 @@ Bu mod hikâye yıldızlarına yazmaz. Kariyer görevlerinin tekrar ödül üret
 - Mantıksal erişim testi, paylaşılan ızgarada yolu ve geçilebilir hücreleri tarar. Fizik motoru kapsül testi yerine geçmez. Şehirler sınırlı sayıda modüler parselden oluşur. Köprüler geçilebilir tabliyedir. Tüneller ve mağaralar yerel çevre modelleridir. Bir yeraltı ağı, tren trafiği ve yüzme sistemi yoktur.
 - Dokuz ayrı dışa aktarım ve 482951 için Blender 4.3.2 kuş bakışı üretildi. Blender kamera kompozisyonu ve dekoratif bitki dağılımı temsili, yükseklik, yollar ve bina merkezleri C# verisidir. Operasyonlar.html aynı verilerle çalışan çevrimdışı atlastır.
 - Unity Editor, Play Mode, URP gölgeleri, aktör çarpışmaları, konvoy geçişi, NPC takibi, mobil performans ve GPU instancing sayıları bu ortamda ölçülmedi. Test Runner içinde Operations.Edit ve Debrief.Play kontrolleri bulunur.
+
+## 10 — V2 yeniden doğrulama
+- `Verify.cs` artık bağımsız parçalara bölünebiliyor ve iç mekânları ile şelaleleri de denetliyor. 1.000 tohum, dört boyut, dokuz biyom, 13 görev seçeneği: **0 hata**, 80 ek deneme, en uzun üretim 331 ms. 5.163 şelale düşüşünün hiçbiri havada bitmedi; suyu açık haritalardan 3'ünde uygun yamaç yok.
+- V1 özeti `214EB9A6820C87C1` ve varsayılan V2 özeti `0E195C96407E5F8F` değişmedi. Eski paylaşım kodları aynı haritayı verir.
+- `Tools/Operations/Operasyonlar.html` dokuz biyomun haritasını tek dosyada, çevrimdışı ve telefonda gösterir. `Export.cs` + `atlas.py` ile yeniden üretilir.
+- Menü denetlendi: 15 dünya ayarı, tohum, başlangıç yakıtı ve çevre kalitesi; rastgele ayar, yapıştır, kopyala, favori ve son oynananlar bağlı.
+- Kasabalar hâlâ iki ila dört binalık kümelerdir ve ara yollar ızgara köşeleriyle döner. Bunu değiştirmek var olan kodların haritasını değiştireceği için yeni bir üretici sürümü gerektirir.

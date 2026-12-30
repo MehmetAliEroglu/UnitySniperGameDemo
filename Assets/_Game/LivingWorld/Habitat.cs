@@ -9,7 +9,7 @@ public sealed partial class LivingRegion
         public Entry model;
         public Vector3 home,position;
         public string kind;
-        public float phase,next;
+        public float phase,next,walked;
         public Quaternion rotation;
     }
     readonly List<Animal> animals=new();
@@ -93,10 +93,15 @@ public sealed partial class LivingRegion
                     dest.y=w.Surface(dest.x,dest.z);
                 }
                 Vector3 delta=dest-a.position;
+                if(delta.sqrMagnitude>.0004f)a.walked=time;
                 if(delta.sqrMagnitude>.00001f)a.rotation=Quaternion.LookRotation(delta.normalized);
                 a.position=Vector3.MoveTowards(a.position,dest,(a.next-time)*(bird?13:startled?4.3f:1.7f));
             }
-            a.model.lod[dist<900?0:dist<3600?1:dist<11000?2:3].Add(Matrix4x4.TRS(a.position,a.rotation,Vector3.one));
+            // The extra two per mille tell the shader that the legs are in motion (see _Kind 5).
+            bool walking=a.walked>time-.35f;
+            var model=bird&&!walking?models[a.kind+"Sit"]:a.model;
+            float zoomed=dist/Mathf.Max(1,scopeZoom*scopeZoom);
+            model.lod[zoomed<900?0:zoomed<3600?1:zoomed<11000?2:3].Add(Matrix4x4.TRS(a.position,a.rotation,Vector3.one*(walking&&!bird?1.002f:1)));
         }
         if((p-previous).sqrMagnitude>.59f && !GameTime.Paused)
         {

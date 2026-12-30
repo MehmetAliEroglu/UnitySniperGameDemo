@@ -187,6 +187,103 @@ namespace Operations
             yield return new Piece(b.kind>=3?"Barrel":"Bin",x+4.8f,y,z-1.44f);
             if(b.kind==10||r.Pick(6)==0)yield return new Piece("Wreck",x-5.68f,y,z-.65f,6);
         }
+        /// One stretch of a hillside stream, flowing along x at a constant z: either a run over the ground or a free fall.
+        public struct Reach{public float x0,y0,x1,y1;public bool fall;}
+        public const float Throw=.745f;      // horizontal travel of leaving water = Throw * sqrt(drop)
+        /// A stream that finds its way down the steepest bank of the river as a chain of waterfalls.
+        /// Lips lean out just far enough for the water to clear the slope, so nothing hangs in the air.
+        public List<Reach> Falls(out float z,out List<Piece> rocks)
+        {
+            var springs=new List<(long far,int cell,int side)>();
+            if(cfg.v[7]!=0)
+            for(int b=2;b<n-1;b++)for(int a=6;a<n-5;a++)for(int side=-1;side<=1;side+=2)
+            {
+                int i=Cell(a,b);
+                if(!water[i]||road[i]!=0||water[i+side])continue;
+                bool clear=true;
+                for(int j=1;j<=5&&clear;j++)clear=!water[i+j*side]&&!lot[i+j*side]&&road[i+j*side]==0;
+                if(clear&&height[i+5*side]>Sea(b)+420)springs.Add(((long)(a-n/2)*(a-n/2)+(long)(b-n/2)*(b-n/2),i,side));
+            }
+            // The first bank, counted from the middle of the map, on which water really falls.
+            springs.Sort();
+            foreach(var s in springs)
+            {
+                var route=Descend(s.cell,s.side,out z,out rocks);
+                float sum=0,top=0;
+                foreach(var part in route)if(part.fall){sum+=part.y0-part.y1;top=Math.Max(top,part.y0-part.y1);}
+                if(top>=1.8f&&sum>=3)return route;
+            }
+            z=0;rocks=new List<Piece>();return new List<Reach>();
+        }
+        List<Reach> Descend(int spring,int up,out float z,out List<Piece> rocks)
+        {
+            var list=new List<Reach>();rocks=new List<Piece>();
+            var r=Stream(StreamId.DetailsSeed,-2000000-spring);
+            float flow=-up,bank=(X(spring)-n/2f)*step,lane=(Z(spring)-n/2f)*step,river=Sea(Z(spring))*.01f;z=lane;
+            // u runs downstream from the shore, negative on the hillside.
+            float Ground(float u)=>Surface(bank+flow*u,lane);
+            float x=-4.95f*step,end=.3f*step;
+            while(x<-1.5f*step&&Ground(x)>river+26)x+=.5f;
+            float y=Ground(x)+.12f;
+            Reach Part(float a,float b,float c,float d,bool f=false)=>new Reach{x0=bank+flow*a,y0=b,x1=bank+flow*c,y1=d,fall=f};
+            for(int guard=0;guard<400&&x<end;guard++)
+            {
+                float lean=0,drop=0;
+                for(float o=.8f;o<2.7f&&drop<2.5f;o+=.6f)
+                {
+                    float d=0;
+                    while(d<11&&y-d>Math.Max(Ground(x+o+Throw*(float)Math.Sqrt(d))+.12f,river+.03f))d+=.1f;
+                    if(d>drop+.4f){drop=d;lean=o;}
+                }
+                if(drop<1.1f)
+                {
+                    float nx=x+.6f,ny=Math.Max(river+.03f,Math.Min(y,Ground(nx)+.12f));
+                    list.Add(Part(x,y,nx,ny));x=nx;y=ny;continue;
+                }
+                float lip=x+lean,foot=lip+Throw*(float)Math.Sqrt(drop);
+                list.Add(Part(x,y,lip,y));
+                list.Add(Part(lip,y,foot,y-drop,true));
+                // The ledge, its shoulders and the rim of the plunge pool. Rocks are about .84 high and 1.1 wide per unit.
+                for(int k=-2;k<=2;k++)
+                {
+                    bool shoulder=Math.Abs(k)==2;
+                    float size=Math.Min(3.8f,lean*1.05f+1.1f+r.Pick(40)*.01f)*(shoulder?.8f:1),q=lane+k*1.12f;
+                    float top=y+(shoulder?.55f:-.10f),u=lip-.10f-.5f*size+(shoulder?.25f:0);
+                    rocks.Add(new Piece("Rock"+r.Pick(20),bank+flow*u,top-.84f*size,q,r.Pick(360),size));
+                }
+                x=foot;y-=drop;
+                for(int k=0;k<4;k++)
+                {
+                    float q=lane+(k%2==0?1:-1)*(2.0f+r.Pick(50)*.01f),u=foot-.3f+(k/2)*1.1f+r.Pick(40)*.01f,size=.8f+r.Pick(70)*.01f;
+                    rocks.Add(new Piece("Rock"+r.Pick(20),bank+flow*u,Math.Min(y,Surface(bank+flow*u,q))-.18f*size,q,r.Pick(360),size));
+                }
+            }
+            return list;
+        }
+        /// Furnished storeys of a building: -1 cellar, 0 ground floor and up. Independent of weather and quality.
+        public List<(string room,int storey)> Interior(Plot b)
+        {
+            var list=new List<(string,int)>();
+            string id=House(b);
+            var r=Stream(StreamId.InteriorSeed,~b.cell);
+            string Any(params string[] a)=>a[r.Pick(a.Length)];
+            switch(id)
+            {
+                case "House":list.Add((Any("GLounge","GFarm"),0));list.Add(("Attic",1));list.Add((Any("Cellar","Cellar","Cellar","Bunker"),-1));break;
+                case "Farm":list.Add((Any("GFarm","GLounge"),0));list.Add((Any("UBedrooms","UBath"),1));list.Add(("Cellar",-1));break;
+                case "Flats":list.Add(("GLounge",0));list.Add((Any("UBedrooms","UBath"),1));list.Add((Any("UBath","UBedrooms"),2));list.Add((Any("Cellar","Bunker"),-1));break;
+                case "Market":list.Add(("GShop",0));list.Add((Any("UStore","UBedrooms"),1));list.Add(("Cellar",-1));break;
+                case "Chapel":list.Add(("GNave",0));break;
+                case "Archive":list.Add(("GOffice",0));list.Add(("UOffice",1));list.Add(("Bunker",-1));break;
+                case "Station":list.Add(("GOffice",0));list.Add((Any("UOffice","UStore"),1));break;
+                case "Mill":list.Add(("GWork",0));list.Add((Any("UStore","UOffice"),1));break;
+                case "Power":list.Add(("GPower",0));list.Add((Any("UOffice","UStore"),1));break;
+                case "Depot":case "Hangar":list.Add((Any("GWork","GBarracks"),0));break;
+                case "Barn":list.Add(("GWork",0));break;
+                case "Pump":list.Add(("GShop",0));break;
+            }
+            return list;
+        }
         public string Room(Plot b)
         {
             if(b.kind==7||b.kind==8)return "";

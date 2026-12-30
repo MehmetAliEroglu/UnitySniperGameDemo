@@ -26,4 +26,21 @@ public class EcologyTests
             CollectionAssert.AreEqual(a.Yard(p).ToArray(),b.Yard(p).ToArray());
         }
     }
+    [Test] public void InteriorsAndFallsRepeatExactly()
+    {
+        for(ulong seed=1;seed<=6;seed++)
+        {
+            var c=new Config{seed=Stream64.Mix(seed)};
+            var a=Land.Build(c);var b=Land.Build(c);
+            foreach(var p in a.buildings)CollectionAssert.AreEqual(a.Interior(p),b.Interior(p));
+            var x=a.Falls(out float z,out var rocks);
+            CollectionAssert.AreEqual(x,b.Falls(out float w,out var again));
+            CollectionAssert.AreEqual(rocks,again);Assert.AreEqual(z,w);
+            for(int k=1;k<x.Count;k++)
+            {
+                Assert.AreEqual(x[k-1].x1,x[k].x0);Assert.AreEqual(x[k-1].y1,x[k].y0);
+                Assert.LessOrEqual(x[k].y1,x[k].y0+.001f);
+            }
+        }
+    }
 }

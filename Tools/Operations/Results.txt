@@ -1,11 +1,4 @@
-100 trials, 0 failed
-200 trials, 0 failed
-300 trials, 0 failed
-400 trials, 0 failed
-500 trials, 0 failed
-600 trials, 0 failed
-700 trials, 0 failed
-800 trials, 0 failed
-900 trials, 0 failed
-1000 trials, 0 failed
-trials=1000 failures=0 retries=70 elapsedMs=82686 maxBuildMs=310 peakSampledLiveBytes=5510368
+Verify 1000 <parça> 3 (üç bağımsız parça, birlikte 1000 tohum)
+trials=334 failures=0 retries=30 falls=1689 mapsWithoutFalls=1 elapsedMs=34578 maxBuildMs=268 peakSampledLiveBytes=1412952
+trials=333 failures=0 retries=27 falls=1750 mapsWithoutFalls=1 elapsedMs=35850 maxBuildMs=331 peakSampledLiveBytes=1418280
+trials=333 failures=0 retries=23 falls=1724 mapsWithoutFalls=1 elapsedMs=33245 maxBuildMs=304 peakSampledLiveBytes=1413608

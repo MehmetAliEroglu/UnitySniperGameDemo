@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Operations;
@@ -80,7 +81,8 @@ public sealed class OperationTerrain : MonoBehaviour
     {
         int side=width+1;
         var v=new Vector3[side*side];var normals=new Vector3[v.Length];var masks=new Color32[v.Length];
-        int[] tris=new int[width*width*6];int m=0;
+        var tris=new List<int>(width*width*6);
+        var extra=new List<(Vector3 p,Vector3 n,Color32 c)>();        // rims of cellar openings
         for(int b=0;b<side;b++) for(int a=0;a<side;a++)
         {
             int i=land.Cell(x+a,z+b),k=a+side*b;
@@ -98,12 +100,19 @@ public sealed class OperationTerrain : MonoBehaviour
                 masks[k]=new Color(masks[k].r/255f,land.cover[i]/255f,land.moisture[i]/255f,field?1:0);
             }
             if(a==width||b==width)continue;
-            tris[m++]=k;tris[m++]=k+side;tris[m++]=k+1;
-            tris[m++]=k+1;tris[m++]=k+side;tris[m++]=k+side+1;
+            if(living && Cellar(i,k,side,v,normals,masks,tris,extra))continue;
+            tris.Add(k);tris.Add(k+side);tris.Add(k+1);
+            tris.Add(k+1);tris.Add(k+side);tris.Add(k+side+1);
+        }
+        if(extra.Count>0)
+        {
+            int start=v.Length;
+            Array.Resize(ref v,start+extra.Count);Array.Resize(ref normals,v.Length);Array.Resize(ref masks,v.Length);
+            for(int j=0;j<extra.Count;j++){v[start+j]=extra[j].p;normals[start+j]=extra[j].n;masks[start+j]=extra[j].c;}
         }
         var mesh=new Mesh{name="Operation terrain",indexFormat=v.Length>65535?UnityEngine.Rendering.IndexFormat.UInt32:UnityEngine.Rendering.IndexFormat.UInt16};
         meshes.Add(mesh);
-        mesh.vertices=v;mesh.normals=normals;mesh.colors32=masks;mesh.triangles=tris;
+        mesh.vertices=v;mesh.normals=normals;mesh.colors32=masks;mesh.SetTriangles(tris,0);
         var go=new GameObject("Sector "+x+" "+z);
         go.transform.SetParent(transform,false);
         go.AddComponent<MeshFilter>().sharedMesh=mesh;
@@ -120,11 +129,40 @@ public sealed class OperationTerrain : MonoBehaviour
                     if(!land.water[i]||land.road[i]!=3)continue;
                     v[a+side*b]=P(i);deck=true;
                 }
-                if(deck){collision=new Mesh{name="Crossing"};collision.vertices=v;collision.triangles=tris;meshes.Add(collision);}
+                if(deck){collision=new Mesh{name="Crossing"};collision.vertices=v;collision.SetTriangles(tris,0);meshes.Add(collision);}
             }
             go.AddComponent<MeshCollider>().sharedMesh=collision;
         }
         chunks.Add((mesh.bounds.center,go.GetComponent<MeshRenderer>()));
+    }
+
+    // Houses with a cellar stand on a cell corner whose surroundings are level. The four quads that touch it
+    // are cut back to the inside of the foundation wall; outer edges keep their vertices, so no seams appear.
+    const float HoleX=3.6f,HoleZ=3.2f;
+    HashSet<int> cellars;
+    bool Cellar(int i,int k,int side,Vector3[] v,Vector3[] normals,Color32[] masks,List<int> tris,List<(Vector3,Vector3,Color32)> extra)
+    {
+        if(cellars==null)
+        {
+            cellars=new HashSet<int>();
+            foreach(var b in land.buildings)
+                if(LivingPlans.All.TryGetValue(land.House(b),out var plan)&&plan.cellar)cellars.Add(b.cell);
+        }
+        for(int corner=0;corner<4;corner++)
+        {
+            int cx=corner&1,cz=corner>>1,cell=i+cx+cz*land.stride;
+            if(!cellars.Contains(cell))continue;
+            int a=k+cx+cz*side,b=k+(1-cx)+cz*side,c=k+(1-cx)+(1-cz)*side,d=k+cx+(1-cz)*side;
+            float sx=cx==0?1:-1,sz=cz==0?1:-1;
+            int e=v.Length+extra.Count;
+            foreach(var o in new[]{new Vector3(sx*HoleX,0,0),new Vector3(sx*HoleX,0,sz*HoleZ),new Vector3(0,0,sz*HoleZ)})
+                extra.Add((v[a]+o,normals[a],masks[a]));
+            bool flip=sx*sz<0;
+            void Tri(int p,int q,int r){tris.Add(p);tris.Add(flip?q:r);tris.Add(flip?r:q);}
+            Tri(e,b,c);Tri(e,c,e+1);Tri(e+1,c,d);Tri(e+1,d,e+2);
+            return true;
+        }
+        return false;
     }
 
     void Building(Plot b)
