@@ -38,6 +38,7 @@ public sealed class DriveRig : MonoBehaviour
     DriveCar car;
     float wantDoor,settle,brakeLever=1,gas,brake,needleS,needleR,needleF,needleT,sweep,wiper,spinF,shiftKick,warm,wheelAngle;
     Vector3 hoodRest,ignitionRest;
+    Vector3[] gripAt;Quaternion[] gripTurn;
     TextMesh display;
     MaterialPropertyBlock block;
     Renderer navScreen;
@@ -52,7 +53,25 @@ public sealed class DriveRig : MonoBehaviour
         if(ignition)ignitionRest=ignition.localPosition;
         foreach(var g in grips)if(g)g.gameObject.SetActive(false);
         foreach(var a in arms)if(a)a.gameObject.SetActive(false);
+        gripAt=Array.ConvertAll(grips,g=>g?g.localPosition:Vector3.zero);
+        gripTurn=Array.ConvertAll(grips,g=>g?g.localRotation:Quaternion.identity);
         settle=.5f;
+        Frame();
+    }
+    /// Seat position of the first person camera: far enough back and low enough that the gauges and both hands stay in the picture.
+    public float ViewPitch{get;private set;}=4;
+    public Vector3 ViewShift{get;private set;}
+    void Frame()
+    {
+        if(grips.Length<2||!grips[0]||!grips[1]||!car.cab)return;
+        var v=car.transform.InverseTransformPoint((grips[0].position+grips[1].position)*.5f)-car.transform.InverseTransformPoint(car.cab.position);
+        if(v.y>=0)return;
+        // A car has a head restraint about 10 cm behind the eye, so the rest is gained by sitting lower.
+        float tan=Mathf.Tan(46*Mathf.Deg2Rad);
+        float back=Mathf.Clamp(-v.y/tan-v.z,0,car.Data.compact?.16f:.05f);
+        float drop=car.Data.compact?0:Mathf.Clamp(-v.y-(v.z+back)*tan,0,.11f);
+        ViewShift=new Vector3(0,-drop,-back);
+        ViewPitch=Mathf.Clamp(Mathf.Atan2(-v.y-drop,v.z+back)*Mathf.Rad2Deg+4-36,4,17);
     }
     public void Door(bool open){wantDoor=open?1:0;}
     public void Cockpit(bool state)
@@ -135,6 +154,13 @@ public sealed class DriveRig : MonoBehaviour
         float k=car.Data.compact?1:2.6f;
         wheelAngle=Mathf.Lerp(wheelAngle,car.Steer*k,1-Mathf.Exp(-dt*18));
         steering.Turn(wheelAngle);
+        if(!car.Data.compact)
+        {
+            // The rim slides through the gloves on large angles, so the forearms never cross in front of the gauges.
+            var slip=Quaternion.AngleAxis(46*(float)Math.Tanh(wheelAngle/46)-wheelAngle,steering.axis);
+            for(int i=0;i<grips.Length;i++)
+                if(grips[i]){grips[i].localPosition=slip*gripAt[i];grips[i].localRotation=slip*gripTurn[i];}
+        }
         gas=Mathf.MoveTowards(gas,car.active?Mathf.Max(0,car.throttle*Mathf.Sign(car.Gear)):0,dt*6);
         brake=Mathf.MoveTowards(brake,car.active&&car.braking&&!car.handbrake?1:0,dt*7);
         if(pedals.Length>1)

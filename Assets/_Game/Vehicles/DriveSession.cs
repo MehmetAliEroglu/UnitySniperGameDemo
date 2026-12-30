@@ -356,10 +356,10 @@ public sealed class DriveSession : MonoBehaviour
         Vector3 pos;Quaternion rot;float fov;
         if((first||mode==2)&&!reverse)
         {
-            pos=(first?car.cab:car.nose).position+tr.TransformDirection(head*(first?1:.35f)+jitter);
+            pos=(first?car.cab:car.nose).position+tr.TransformDirection(head*(first?1:.35f)+jitter+(first?car.rig.ViewShift:Vector3.zero));
             // On two wheels the horizon stays calmer than the machine.
             var level=car.Data.bike?Quaternion.Slerp(tr.rotation,Quaternion.LookRotation(tr.forward,Vector3.up),.45f):tr.rotation;
-            rot=level*Quaternion.Euler(lookPitch+(first?4:2)-head.z*42,lookYaw+(first?car.Steer*.16f:0),-head.x*36);
+            rot=level*Quaternion.Euler(lookPitch+(first?car.rig.ViewPitch:2)-head.z*42,lookYaw+(first?car.Steer*.16f:0),-head.x*36);
             fov=(first?72:64)+speed*10;
         }
         else

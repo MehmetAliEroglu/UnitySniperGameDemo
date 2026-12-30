@@ -35,10 +35,11 @@ def pose(steer=0, door=0, roll=0, lift=None, nod=0):
     for e, (l, r) in {"AxleF": ("WheelFL", "WheelFR"), "AxleR": ("WheelBL", "WheelBR")}.items():
         if e in O and l in O and lift: zl, zr = lift.get(l, 0), lift.get(r, 0); O[e].location.z += (zl + zr) / 2; O[e].rotation_quaternion = Quaternion((0, 1, 0), -math.atan2(zl - zr, 2 * abs(rest[l].x)))
     s = Quaternion(axis, math.radians(steer * (3.2 if car else 1))); O["Steering"].rotation_quaternion = s
+    w = steer * 3.2; h = Quaternion(axis, math.radians(46 * math.tanh(w / 46))) if car else s      # DriveRig.Controls: simit elin içinde kayar
     for q in "LR":
         for k in ("Grip" + q, "Arm" + q):
-            if k in O: O[k].location = rest["Steering"] + s @ (rest[k] - rest["Steering"])
-        if "Grip" + q in O: O["Grip" + q].rotation_quaternion = s
+            if k in O: O[k].location = rest["Steering"] + h @ (rest[k] - rest["Steering"])
+        if "Grip" + q in O: O["Grip" + q].rotation_quaternion = h
         if "Arm" + q in O:      # DriveRig.Hands ile aynı: önkol dirseğe döner ve oraya kadar uzar
             t = elbow(q) - O["Arm" + q].location; O["Arm" + q].rotation_quaternion = t.to_track_quat("Z", "Y"); O["Arm" + q].scale = (1, 1, t.length / .31)
     if not car:
@@ -64,6 +65,9 @@ Vv = K.vehicle.__globals__
 import json
 geo = json.load(open(os.path.join(HERE, "eyes.json")))
 V.eye = geo[name]; views_ = views(V)
+_e = V.eye; _g = (rest["GripL"] + rest["GripR"]) / 2; _z, _y = -_g.y - _e[1], _e[2] - _g.z      # DriveRig.Frame ile aynı sürücü kamerası
+_t = math.tan(math.radians(46)); _b = min(.05 if car else .16, max(0, _y / _t - _z)); _d = min(.11, max(0, _y - (_z + _b) * _t)) if car else 0; _p = math.radians(min(17, max(4, math.degrees(math.atan2(_y - _d, _z + _b)) - 32)))
+views_["driver"] = ((_e[0], _e[1] - _b, _e[2] - _d), (_e[0], _e[1] - _b + 1, _e[2] - _d - math.tan(_p)), 15.5)
 if name == "Nomad": views_["interior"] = ((.60, -.60, 1.60), (-.12, 1.0, 1.10), 17)      # kısa kabin: kamera arka camın önünde
 
 
@@ -76,7 +80,7 @@ if mode == "still":
     for n in todo:
         clear("GROUND", "sun", "spot"); pose(steer=-14 if n in ("persp", "terrain") else 0); inn = n in ("interior", "driver"); hands(n == "driver")
         world(n == "night"); stage(n in ("terrain", "night"), n == "night"); M.final_special(disp, False, (.88, .91, .9) if inn else (.42, .46, .45)); fl = None
-        if n == "night": bpy.data.lights["sun"].energy = 4; lamps(); cam, look, lens = ((5.4 * d, 6.6 * d, 1.9 * d), (-.3, 2.4 * d, .6 * d), 32)
+        if n == "night": bpy.data.objects["sun"].data.energy = 1.6; lamps(); cam, look, lens = ((5.4 * d, 6.6 * d, 1.9 * d), (-.3, 2.4 * d, .6 * d), 32)
         elif n == "terrain": cam, look, lens = ((4.9 * d, 5.0 * d, 1.15 * d), (0, .1, .85 * d), 36); pose(-16)
         else: cam, look, lens = views_[n]
         if inn: fl = K.cabin_light(V)

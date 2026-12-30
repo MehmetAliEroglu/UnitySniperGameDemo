@@ -39,6 +39,12 @@ Park planı tohumdan üretilir ve kaliteye bağlı değildir. Yakıt ve tamir bi
 
 Render incelemesinde bulunup düzeltilenler: önkol dirseğe yetişmiyordu (`DriveRig.Hands`), eller dış görünümlerde çiziliyordu, Nomad iç kamerası arka camın dışındaydı, önizlemede kapı içeri açılıyordu. Son üçü yalnızca render betiğindeydi.
 
+Son görsel turda oyun kodunda düzeltilenler:
+- **Sürücü kamerası (`DriveRig.Frame`)**: Falcon'da göstergeler ve gidon, Nomad'da eller kadrajın altında kalıyordu. Bakış açısı ve göz konumu artık aracın direksiyonundan hesaplanıyor. Koltuk başlığına girmemesi için otomobillerde geri kayma 5 cm ile sınırlı.
+- **Direksiyondaki eller (`DriveRig.Controls`)**: tam kırılmış direksiyonda önkol göstergeleri kapatıyordu. Simit artık elin içinde kayıyor, eller en çok 46° dönüyor.
+
+`Renders/Kapi_ve_Binis.mp4` bu iki düzeltmeden önce render edildi; son karesindeki kamera açısı oyundakinden biraz farklıdır.
+
 ## Unity'de test edilmedi
 - Prefab kurulumu, gerçek PhysX sürüşü, ulaşılan hızlar ve devrilme davranışı
 - Sürücü pozunun koltuğa ve gidona oturması
