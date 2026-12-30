@@ -74,8 +74,10 @@ Shader "Operations/Watershed/Terrain"
     r.rgb=lerp(r.rgb,Fetch(L_ROCK,u*.125/_LWTrait[L_ROCK].x).rgb,away*.72);
     r.t*=1-away*.6;
    }
-   float strata=field(float2(p.y*.21+dot(q,float2(.012,.017)),q.x*.004))*.6+field(float2(p.y*.83,dot(q,float2(.02,.03))))*.4;
-   r.rgb*=lerp(.62,1.18,strata)*lerp(1,.80+.4*field(q*.021+p.y*.013),away);
+   // Folded and patchy: the beds wander by a few metres and fade out in places instead of ruling straight lines.
+   float bed=p.y+field(q*.045)*9+field(q*.13+p.y*.05)*2.5;
+   float strata=field(float2(bed*.21+dot(q,float2(.012,.017)),q.x*.004))*.6+field(float2(bed*.83,dot(q,float2(.02,.03))))*.4;
+   r.rgb*=lerp(1,lerp(.66,1.17,strata),lerp(.2,1,smoothstep(.34,.68,field(q*.016+p.y*.022))))*lerp(1,.80+.4*field(q*.021+p.y*.013),away);
    g=Merge(g,r,slope);
   }
   float road=i.mask.r;

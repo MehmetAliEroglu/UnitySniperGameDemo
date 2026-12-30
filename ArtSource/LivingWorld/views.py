@@ -24,7 +24,21 @@ VIEWS = {   # konum, hedef, lens, kip
     "11-falls": None}
 homes = [i for i in w["items"] if i[0] in plans]
 if shot == "06-room": h = next(i for i in homes if i[0] == "Archive"); view = ((h[1] + 2.9, h[2] - 2.6, h[3] + 1.75), (h[1] - 2.2, h[2] + 1.0, h[3] + 1.05), 19, "room")
-elif shot == "11-falls": q = drops[-1]; d = math.copysign(1, q[2] - q[0]); view = ((q[2] + d * 9, lane - 4.5, height(q[2] + d * 9, lane - 4.5) + 2.2), (q[0] - d * 4, lane, q[1] + 1.2), 28, "day")
+elif shot == "11-falls":     # çağlayanın tümünü gören, önünde ağaç ve sırt olmayan en iyi nokta
+    d = math.copysign(1, drops[0][2] - drops[0][0]); xm, zm = (drops[0][0] + drops[-1][2]) / 2, (drops[0][1] + drops[-1][3]) / 2; best = None
+    trees = [i for i in w["items"] if i[0].startswith(("Tree", "Shrub")) and abs(i[1] - xm) < 60 and abs(i[2] - lane) < 60]
+    for k in range(400):
+        an, m, up = random.uniform(-1.1, 1.1), random.uniform(11, 26), random.uniform(1.7, 4.5); c = (xm + d * m * cos(an), lane + m * sin(an)); e = height(*c) + up; bad = 6 * sum(i[0][0] == "T" and math.hypot(i[1] - c[0], i[2] - c[1]) < 6 for i in trees) + abs(m - 15) * .04 + up * .12
+        for f in drops:
+            t = ((f[0] + f[2]) / 2, lane, (f[1] + f[3]) / 2)
+            for j in range(1, 20):
+                u = j / 20; x, y, z = c[0] + (t[0] - c[0]) * u, c[1] + (t[1] - c[1]) * u, e + (t[2] - e) * u
+                if height(x, y) > z + .1 and u < .93: bad += .5
+            for i in trees:
+                u = ((i[1] - c[0]) * (t[0] - c[0]) + (i[2] - c[1]) * (t[1] - c[1])) / ((t[0] - c[0]) ** 2 + (t[1] - c[1]) ** 2)
+                if -.05 < u < 1 and math.hypot(c[0] + (t[0] - c[0]) * u - i[1], c[1] + (t[1] - c[1]) * u - i[2]) < (4.6 if i[0][0] == "T" else 1.0): bad += 1
+        if best is None or bad < best[0]: best = (bad, c, e)
+    print("[VIEW] çağlayan noktası", best); view = ((*best[1], best[2]), (xm, lane, zm - .4), 27, "day")
 else: view = VIEWS[shot]
 pos, to, lens, mode = Vector(view[0]), Vector(view[1]), view[2], view[3]; aim = (to - pos).normalized(); night, dusk, rain, room = (mode == k for k in ("night", "dusk", "rain", "room")); far = shot == "01-map"
 bpy.ops.wm.read_factory_settings(use_empty=True); scene = bpy.context.scene; wet = .75 if rain else 0
@@ -88,7 +102,7 @@ L_ = list(LAYERS); q = soil(L_[1]); vary = T.math("ADD", T.math("MULTIPLY", T.ma
 q = lay(q, soil(L_[2]), T.ramp(T.math("ADD", mask[1], vary), .30, .62)); q = lay(q, soil(L_[4]), T.math("MULTIPLY", T.ramp(T.math("ADD", T.math("MULTIPLY", macro, .5), T.math("MULTIPLY", grain, .5)), .53, .66), .8)); q = lay(q, soil(L_[6]), T.ramp(mask[2], .3, .8))
 def cliff():      # Terrain.shader: uzakta ikinci ölçek ve eğik tabakalar
     r = soil(L_[14], True); big = T.tex(DEST / "Skin" / f"{L_[14]}_C.jpg", T.scale(P, .125 / LAYERS[L_[14]][0]), box=True)[0]; away = T.ramp(T.N.new("ShaderNodeCameraData").outputs["View Distance"], 45, 190); c = T.mix(r[0], big, T.math("MULTIPLY", away, .72))
-    k = T.N.new("ShaderNodeVectorMath"); k.operation = "MULTIPLY"; T.L(P, k.inputs[0]); k.inputs[1].default_value = (.012, .017, .21); return T.mix(c, T.mix((.62, .62, .62, 1), (1.18, 1.16, 1.12, 1), T.ramp(T.noise(k.outputs[0], 1.6, 3), .3, .7)), 1, "MULTIPLY"), r[1]
+    fold = T.N.new("ShaderNodeCombineXYZ"); T.L(T.math("ADD", T.math("MULTIPLY", T.noise(P, .045), 16), T.math("MULTIPLY", T.noise(P, .13), 4)), fold.inputs[2]); bent = T.N.new("ShaderNodeVectorMath"); T.L(P, bent.inputs[0]); T.L(fold.outputs[0], bent.inputs[1]); k = T.N.new("ShaderNodeVectorMath"); k.operation = "MULTIPLY"; T.L(bent.outputs[0], k.inputs[0]); k.inputs[1].default_value = (.012, .017, .21); return T.mix(c, T.mix((.62, .62, .62, 1), (1.18, 1.16, 1.12, 1), T.ramp(T.noise(k.outputs[0], 1.6, 3), .3, .7)), T.math("ADD", .2, T.math("MULTIPLY", T.ramp(T.noise(P, .02), .4, .62), .8)), "MULTIPLY"), r[1]
 q = lay(q, cliff(), T.ramp(T.math("SUBTRACT", 1, up.outputs[2]), .10, .30)); e = T.math("ADD", mask[0], T.math("MULTIPLY", T.math("SUBTRACT", grain, .5), .1)); q = lay(q, soil(L_[6]), T.ramp(e, .36, .47)); q = lay(q, soil(L_[12]), T.ramp(e, .45, .55)); q = lay(q, soil(L_[11]), T.ramp(e, .70, .80))
 flat = T.ramp(up.outputs[2], .97, .995); pool = T.math("MULTIPLY", T.ramp(T.math("ADD", grain, T.math("SUBTRACT", .5, T.math("MULTIPLY", q[1], .5))), .60, .68), T.math("MULTIPLY", flat, wet), True) if rain else 0
 col = T.mix(q[0], T.mix((.8, .8, .8, 1), (1.12, 1.12, 1.12, 1), macro), 1, "MULTIPLY"); col = T.mix(col, (.55, .55, .55, 1), wet, "MULTIPLY"); T.L(col, T.b.inputs["Base Color"]); bp = T.N.new("ShaderNodeBump"); bp.inputs["Distance"].default_value = .05; T.L(q[1], bp.inputs["Height"]); T.L(bp.outputs[0], T.b.inputs["Normal"])
@@ -175,23 +189,23 @@ for k, p, a, t, l in draw:
     o = lib[f"{k}_L{l}"].copy(); scene.collection.objects.link(o); o.location = p; o.rotation_euler = (0, 0, -radians(a)); o.scale = (t,) * 3
 gl = G("Glass"); gl.b.inputs["Base Color"].default_value = (.5, .58, .6, 1); gl.b.inputs["Roughness"].default_value = .03; gl.b.inputs["Alpha"].default_value = .22; cube = bpy.data.meshes.new("Pane"); cube.from_pydata([(x, 0, z) for x, z in ((-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5))], [], [(0, 1, 2, 3)]); cube.materials.append(gl.m)
 for p, yaw, a, b, home in glass: o = bpy.data.objects.new("Pane", cube); scene.collection.objects.link(o); o.location = p; o.rotation_euler = (0, 0, radians(yaw)); o.scale = (a, 1, b)
-el, az, pw, sc = {"night": (38, 150, .10, (.5, .66, 1)), "dusk": (7, 150, 5, (1, .50, .22)), "rain": (55, 230, .35, (.85, .92, 1))}.get(mode, (36, {"05-valley": 200, "11-falls": 300 if w["falls"][0][2] > w["falls"][0][0] else 240}.get(shot, 236), 5, (1, .90, .76)))
+el, az, pw, sc = {"night": (38, 150, .10, (.5, .66, 1)), "dusk": (13, 150, 8, (1, .52, .25)), "rain": (55, 230, .35, (.85, .92, 1))}.get(mode, (36, {"05-valley": 200, "11-falls": 300 if w["falls"][0][2] > w["falls"][0][0] else 240}.get(shot, 236), 5, (1, .90, .76)))
 if room: light("AREA", pos + Vector((-2.4, 1.6, 1.0)), 60, (1, .82, .6), 1.4)
 light("SUN", (0, 0, 0), pw, sc, .012 if not rain else .4).rotation_euler = (radians(90 - el), 0, radians(az + 90)); W_ = bpy.data.worlds.new("Sky"); scene.world = W_; W_.use_nodes = True; bg = W_.node_tree.nodes["Background"]
 if mode in ("day", "scope", "room", "dusk"):
     sk = W_.node_tree.nodes.new("ShaderNodeTexSky"); sk.sky_type = "HOSEK_WILKIE"; e = radians(max(el, 6)); a = radians(az); sk.sun_direction = (cos(a) * cos(e), sin(a) * cos(e), sin(e)); sk.turbidity = 4 if not dusk else 6; W_.node_tree.links.new(sk.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = 1.7 if not dusk else 2.2
 else: bg.inputs[0].default_value = (.07, .12, .24, 1) if night else (.50, .57, .64, 1); bg.inputs[1].default_value = .5 if night else 1.3
 if rain:
-    rm = G("Rain"); rm.b.inputs["Base Color"].default_value = (.8, .85, .9, 1); rm.b.inputs["Alpha"].default_value = .28; rv, rf = [], []; side = aim.cross(Vector((0, 0, 1))).normalized()
+    rm = G("Rain"); rm.b.inputs["Base Color"].default_value = (.8, .85, .9, 1); rm.b.inputs["Alpha"].default_value = .28; rm.b.inputs["Emission Color"].default_value = (.7, .78, .85, 1); rm.b.inputs["Emission Strength"].default_value = .45; rm.b.inputs["Specular IOR Level"].default_value = 0; rv, rf = [], []; side = aim.cross(Vector((0, 0, 1))).normalized()
     for _ in range(5200): d = 1.5 + random.random() ** .6 * 22; p = pos + aim * d + side * (random.random() - .5) * d * 1.5 + Vector((0, 0, (random.random() - .4) * d)); i = len(rv); rv += [p, p + side * .0035, p + side * .02 + Vector((0, 0, .34))]; rf.append((i, i + 1, i + 2))
     surface("Rain", rv, rf, rm.m)
 cam = bpy.data.cameras.new("C"); o = bpy.data.objects.new("C", cam); scene.collection.objects.link(o); scene.camera = o; o.location = pos; o.rotation_euler = (to - pos).to_track_quat("-Z", "Y").to_euler(); cam.lens = lens; cam.clip_end = 4000; cam.clip_start = .05
-scene.view_layers[0].use_pass_z = True; scene.use_nodes = True; N = scene.node_tree.nodes; L = scene.node_tree.links.new; N.clear(); rl = N.new("CompositorNodeRLayers"); fin = N.new("CompositorNodeComposite"); fd = N.new("CompositorNodeMapRange"); fd.use_clamp = True; L(rl.outputs["Depth"], fd.inputs[0]); fd.inputs[1].default_value = 900 if far else 20; fd.inputs[2].default_value = 2600 if far else 190 if rain else 1100; fd.inputs[4].default_value = 0 if room else .3 if night else .55 if rain else .42 if dusk else .30
+scene.view_layers[0].use_pass_z = True; scene.use_nodes = True; N = scene.node_tree.nodes; L = scene.node_tree.links.new; N.clear(); rl = N.new("CompositorNodeRLayers"); fin = N.new("CompositorNodeComposite"); fd = N.new("CompositorNodeMapRange"); fd.use_clamp = True; L(rl.outputs["Depth"], fd.inputs[0]); fd.inputs[1].default_value = 900 if far else 20; fd.inputs[2].default_value = 2600 if far else 240 if rain else 420 if night else 1100; fd.inputs[4].default_value = 0 if room else .72 if night else .93 if rain else .34 if dusk else .30
 mx = N.new("CompositorNodeMixRGB"); L(fd.outputs[0], mx.inputs[0]); L(rl.outputs[0], mx.inputs[1]); mx.inputs[2].default_value = (.008, .016, .04, 1) if night else (.70, .36, .20, 1) if dusk else (.40, .46, .52, 1) if rain else (.52, .62, .74, 1); res = mx.outputs[0]
 if mode == "scope":
     for a, b in ((.577, .577), (.0008, .577), (.577, .0008)):
         k = N.new("CompositorNodeEllipseMask"); k.mask_width = a; k.mask_height = b; m = N.new("CompositorNodeMixRGB"); L(k.outputs[0], m.inputs[0]); m.inputs[1].default_value = m.inputs[2].default_value = (.004, .005, .006, 1); L(res, m.inputs[2 if a == b else 1]); res = m.outputs[0]
-L(res, fin.inputs[0]); scene.render.engine = "CYCLES"; C = scene.cycles; C.samples = spp; C.use_denoising = False; C.max_bounces = 4 if not room else 6; C.transparent_max_bounces = 20; C.sample_clamp_indirect = 2.5; C.sample_clamp_direct = 12
-scene.view_settings.view_transform = "AgX"; scene.view_settings.look = "AgX - Medium High Contrast"; scene.view_settings.exposure = 1.6 if night else .8 if rain else 1.3 if room else .45
+L(res, fin.inputs[0]); scene.render.engine = "CYCLES"; C = scene.cycles; C.samples = spp; C.use_denoising = False; C.use_fast_gi = not room; C.fast_gi_method = "ADD"; W_.light_settings.ao_factor = .025 if night else .16 if rain else .30; W_.light_settings.distance = 1.6; C.max_bounces = 4 if not room else 6; C.transparent_max_bounces = 64 if rain else 24; C.sample_clamp_indirect = 2.5; C.sample_clamp_direct = 12
+scene.view_settings.view_transform = "AgX"; scene.view_settings.look = "AgX - Medium High Contrast"; scene.view_settings.exposure = 1.6 if night else .8 if rain else 1.3 if room else .95 if dusk or shot in ("02-woods", "11-falls") else .45
 scene.render.resolution_x = px; scene.render.resolution_y = int(px * .5625); scene.render.filepath = str(out / f"{shot}.jpg"); scene.render.image_settings.file_format = "JPEG"; scene.render.image_settings.quality = 92; print("[VIEW]", shot, len(draw), "örnek", flush=True)
 bpy.ops.render.render(write_still=True)
