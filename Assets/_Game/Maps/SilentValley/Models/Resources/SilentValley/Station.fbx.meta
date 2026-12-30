@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: d2826cf25f4731a95c65c430d11f648e
+ModelImporter:
+  serializedVersion: 22200
+  materials:
+    materialImportMode: 0
+  importAnimation: 0
+  animations:
+    isReadable: 1
+  meshes:
+    globalScale: 1
+    fileIdsGeneration: 2
+    useFileUnits: 1
+    useFileScale: 1
