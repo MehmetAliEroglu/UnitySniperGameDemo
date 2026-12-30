@@ -42,6 +42,22 @@ V1 referansının özeti 214EB9A6820C87C1 olarak korundu. Varsayılan V2 dünyas
 - Gölgelendiricilerin 22 aşaması, URP işlevlerinin yerine konmuş karşılıklarıyla glslang üzerinden derlendi: 0 hata. Bu, söz dizimi ve tür denetimidir; Unity varyantlarının yerini tutmaz.
 - Unity Editor ve hedef donanım yok. C# sahte Unity arayüzleriyle derlendi: 0 hata. Unity derlemesi, shader varyantları, Play Mode, kapı açılımı, fizik, ışıklar, dürbünde görüntü, poligon davranışı, kare süresi ve VRAM doğrulanmadı. 60 FPS garantisi verilmez.
 
+## 11 · Hikâye haritaları: Kar Vadisi
+Eski haritalar tek tek yeni görünüme taşınıyor. İlki Kar Vadisi (`level_3`); diğerleri eski görünümünde.
+
+- Yerleşim kodu aynı: `WorldBuilder.Snow` aynı tohumla aynı sayıları çeker, asker, devriye, siper ve nişan noktaları değişmez. `WorldKit` parçaları `LivingStage` katmanına verir, o da yeni modeli aynı yere koyar.
+- Arazi: `StageLand.cs` kar, patika, donmuş dere ve oyun alanını çevreleyen gerçek dağları üretir. Dere eski ağaçların ve kayaların arasından geçecek biçimde çizildi.
+- Modeller (`alpine.py`, 185 mesh): yedi kütük ev ve iç mekânları, karlı köknarlar, kayalar, kum torbası siperi, kızak, köprü, telsiz direği, kamp ateşi. Evlerin kapısı K ile açılır.
+- Hava: kar yağışı, ufka karışan sis (yoğunluk 0,0055 yerine 0,0042, yani biraz daha uzak görüş) ve hafif rüzgâr. Evin içinde kar durur.
+- Bu haritada araç yok; alan araç için dar.
+- Yeni görünüm kurulurken hata çıkarsa aynı harita eski parçalarla kurulur ve oturum boyunca öyle kalır.
+
+Denetim: `Tools/Stage` gerçek harita kodunu Unity olmadan iki kez, eski ve yeni görünümle çalıştırır ve karşılaştırır.
+`blender -b --python Tools/Stage/dump.py -- models.json`, ardından `dotnet run -c Release --project Tools/Stage/Stage.csproj -- models.json <çıktı> 3`
+Sonuç: 228 parça aynı sırada ve yatayda 0,0000 m kaymayla; 3.660 görüş ışınının %98,2'si aynı, 4'ü kapandı (bir köknar), 63'ü açıldı; rota zeminleri −0,07 ile +0,10 m arasında farklı; 307 noktada asker kapsülüne yer var ya da eskisiyle aynı. Kamera başına 284 bin ile 868 bin üçgen; en yükseği dürbün.
+Önce/sonra görüntüleri `stage.py` ile, oyun kodunun yazdığı çizim listesinden Cycles'ta alındı. Işık ve sis Blender'ındır.
+Sınır: Unity Editor'da açılmadı. Gölgelendirici derlemesi, Play Mode, kapı etkileşimi, asker davranışı ve kare süresi denenmedi.
+
 ## Kurulum ve yerel kabul testi
 Tam proje paketini ayrı bir klasöre açın. Operations tam sürümüne zaten sahipseniz güncelleme paketini aynı proje klasörüyle birleştirebilirsiniz. Mevcut yerel düzenlemelerinizi önce karşılaştırın. Poligon düzeltmesi iki pakette de bulunur.
 1. Unity 6000.3.22f1 ile açın. Tools > Sniper Game > Validate Living World ile 616 mesh, yüzey, ses, lens ve seed kontrollerini çalıştırın. Materyaller çalışma anında bağlanır.

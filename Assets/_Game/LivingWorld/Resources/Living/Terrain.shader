@@ -6,6 +6,7 @@ Shader "Operations/Watershed/Terrain"
   _Road("Track, highway",Vector)=(12,11,0,0)
   _Biome("Biome",Float)=1
   _Tier("Quality",Float)=2
+  _Frozen("Field mask is ice",Float)=0
  }
  SubShader {
  Tags {"RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry+20"}
@@ -13,7 +14,7 @@ Shader "Operations/Watershed/Terrain"
  #include "Living.hlsl"
  CBUFFER_START(UnityPerMaterial)
  float4 _Cast,_Road;
- float _Biome,_Tier;
+ float _Biome,_Tier,_Frozen;
  CBUFFER_END
  struct InputLW {float4 p:POSITION;float3 n:NORMAL;float4 mask:COLOR;};
  struct PixelLW {float4 clipPos:SV_POSITION;float3 p:TEXCOORD0;float3 n:TEXCOORD1;float4 mask:TEXCOORD2;float fog:TEXCOORD3;};
@@ -57,7 +58,7 @@ Shader "Operations/Watershed/Terrain"
   if(bare>.01)g=Merge(g,Loose(_Cast.z,q,cell),bare*.9);
   float bank=smoothstep(.72,.93,wet+.22*(grain-.5));
   if(bank>.01)g=Merge(g,Loose(_Cast.w,q,cell),bank);
-  if(i.mask.a>.02)g=Merge(g,Loose(L_FIELD,q,cell),smoothstep(.35,.7,i.mask.a));
+  if(_Frozen<.5&&i.mask.a>.02)g=Merge(g,Loose(L_FIELD,q,cell),smoothstep(.35,.7,i.mask.a));
   float slope=smoothstep(.085,.30,1-n.y+max(p.y-49,0)*.0018+.05*(grain-.5));
   if(slope>.01){
    // Cliffs are projected along their dominant axis, so rock strata never stretch.
@@ -108,7 +109,17 @@ Shader "Operations/Watershed/Terrain"
   s.n=normalize(n+float3(t.x,0,t.y)*.9);
   s.albedo*=1-.30*_LWAir.x*(1-pool);s.albedo=lerp(s.albedo,s.albedo*.42,pool);
   s.gloss=lerp(lerp(s.gloss,max(s.gloss,.6),_LWAir.x*.55),.97,pool);s.ao=lerp(s.ao,1,pool);
-  float snow=saturate((_LWAir.y*1.3+(_Biome==2?.75:0)-(road>.4?.35:0)+(g.h-.5)*.25)*smoothstep(.55,.9,n.y));
+  float snow=saturate((_LWAir.y*1.3+(_Biome==2?.75:0)-(road>.4?(_Frozen>.5?road*.5:.35):0)+(g.h-.5)*.25)*smoothstep(.55,.9,n.y));
+  float ice=_Frozen*smoothstep(.45,.62,i.mask.a+(grain-.5)*.12);
+  // Wind sweeps the ice bare in places; elsewhere the snow lies on it as thinly as on a track.
+  snow*=1-ice*(1-smoothstep(.50,.66,macro*.6+grain*.4)*.9);
+  if(ice>.01){
+   float web=abs(field(q*.23+field(q*.7)*.5)-.5),vein=abs(field(q*.9+7)-.5);
+   float crack=max(1-smoothstep(.004,.022,web),(1-smoothstep(.003,.020,vein))*.5);
+   float3 deep=lerp(float3(.16,.27,.32),float3(.38,.52,.58),saturate(macro*.7+grain*.4));
+   s.albedo=lerp(s.albedo,lerp(deep,float3(.80,.88,.92),crack*.8),ice);
+   s.gloss=lerp(s.gloss,lerp(.93,.55,crack),ice);s.ao=lerp(s.ao,1,ice);s.n=normalize(lerp(s.n,normalize(n+float3(grain-.5,0,speck-.5)*.05),ice));
+  }
   if(snow>.02){
    Skin w=Loose(L_SNOW,q,cell);float k=smoothstep(.25,.6,snow);
    s.albedo=lerp(s.albedo,w.rgb,k);s.gloss=lerp(s.gloss,w.gloss,k);s.n=normalize(lerp(s.n,normalize(n+float3(w.t.x,0,w.t.y)*.7),k));

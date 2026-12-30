@@ -120,6 +120,7 @@ public partial class MainMenu : MonoBehaviour
         yield return null;
 
         LevelInfo info = LevelCatalog.Get(levelIndex);
+        yield return LivingStage.Prefetch(info.theme);
         previewRoot = new GameObject("MenuPreview_" + info.theme);
         previewLayout = WorldBuilder.Build(info.theme, info.seed, previewRoot.transform, true);
         WorldBuilder.ApplyAtmosphere(info.theme);

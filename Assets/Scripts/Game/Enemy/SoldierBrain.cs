@@ -814,6 +814,7 @@ public partial class SoldierBrain : MonoBehaviour
     /// <summary>Nokta bir objenin (konteyner, bina...) içinde mi?</summary>
     bool IsInsideGeometry(Vector3 point)
     {
+        if (LivingStage.Indoors(point)) return true;   // yeni evlerin içi boş
         int count = Physics.OverlapCapsuleNonAlloc(point + Vector3.up * 0.55f, point + Vector3.up * 1.45f, 0.22f, overlapHits, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
         {

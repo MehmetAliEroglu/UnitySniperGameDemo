@@ -14,6 +14,8 @@ public class WorldKit
     /// <summary>Hazır modellerin kökü (statik batch'e girmez; modeller okunabilir olmak zorunda değil).</summary>
     public readonly Transform propRoot;
     readonly System.Random rng;
+    /// <summary>Yenilenmiş haritalarda görünüm katmanı. Yerleşim ve rastgele sayı sırası aynı kalır; null ise eski parçalar kurulur.</summary>
+    public LivingStage stage;
 
     static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
     static Shader litShader;
@@ -175,6 +177,8 @@ public class WorldKit
     public GameObject Model(string path, Vector3 basePos, float yaw, float size, ModelLibrary.Fit fit,
                             bool collider = true, float colliderShrink = 1f)
     {
+        GameObject taken = stage ? stage.Take(path, basePos, yaw, size, fit, collider) : null;
+        if (taken) return taken;
         return ModelLibrary.Spawn(path, basePos, yaw, size, fit, propRoot, collider, colliderShrink);
     }
 
@@ -315,9 +319,11 @@ public class WorldKit
         for (int r = 0; r < rows; r++)
         {
             float offset = (r % 2) * 0.25f;
+            if (stage) { Vary(color, 0.04f); continue; }
             Box(mid + Vector3.up * (0.15f + r * 0.3f) + Rot(yaw, new Vector3(0f, 0f, offset - 0.12f)),
                 new Vector3(0.75f, 0.3f, length + 0.2f - offset), Vary(color, 0.04f), yaw, r == 0, null, true, 0.05f);
         }
+        if (stage) stage.Sandbags(mid, yaw);
         // tek parça collider (siper)
         var col = new GameObject("SandbagCollider");
         col.transform.SetParent(staticRoot, false);
@@ -360,7 +366,9 @@ public class WorldKit
     /// <summary>Basit bina: gövde + (düz çatı ve korkuluk | üçgen çatı) + kapı/pencere detayları.</summary>
     public void House(Vector3 baseCenter, Vector3 size, float yaw, Color wall, Color roof, bool pitchedRoof, Color? trim = null)
     {
-        BoxOnGround(baseCenter, size, Vary(wall, 0.03f), yaw);
+        Color tone = Vary(wall, 0.03f);
+        if (stage && stage.House(baseCenter, size, yaw)) return;
+        BoxOnGround(baseCenter, size, tone, yaw);
         Color dark = new Color(0.12f, 0.1f, 0.09f);
         Color t = trim ?? wall * 0.8f;
 
@@ -444,11 +452,15 @@ public class WorldKit
         if (length < 0.1f) return;
         float yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
         int posts = Mathf.Max(2, Mathf.CeilToInt(length / 3f) + 1);
-        for (int i = 0; i < posts; i++)
-            BoxOnGround(Vector3.Lerp(from, to, i / (float)(posts - 1)), new Vector3(0.12f, height, 0.12f), color, yaw, false);
         Vector3 mid = (from + to) * 0.5f;
-        Box(mid + Vector3.up * height * 0.85f, new Vector3(0.06f, 0.08f, length), color, yaw, false);
-        Box(mid + Vector3.up * height * 0.45f, new Vector3(0.06f, 0.08f, length), color, yaw, false);
+        if (stage) stage.Fence(from, to);
+        else
+        {
+            for (int i = 0; i < posts; i++)
+                BoxOnGround(Vector3.Lerp(from, to, i / (float)(posts - 1)), new Vector3(0.12f, height, 0.12f), color, yaw, false);
+            Box(mid + Vector3.up * height * 0.85f, new Vector3(0.06f, 0.08f, length), color, yaw, false);
+            Box(mid + Vector3.up * height * 0.45f, new Vector3(0.06f, 0.08f, length), color, yaw, false);
+        }
         // ince ama yüksek collider (tel örgü): oyuncuyu ve askerleri durdurur, mermi ve görüş geçer
         var col = new GameObject("FenceCollider");
         col.layer = 2; // Ignore Raycast

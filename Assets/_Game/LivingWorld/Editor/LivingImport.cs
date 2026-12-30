@@ -6,7 +6,7 @@ using System.Collections.Generic;
 public sealed class LivingImport : AssetPostprocessor
 {
     const string Prefix="Assets/_Game/LivingWorld/Resources/Living/";
-    public override uint GetVersion()=>3;
+    public override uint GetVersion()=>4;
     void OnPreprocessModel()
     {
         if(!assetPath.StartsWith(Prefix))return;
@@ -17,7 +17,7 @@ public sealed class LivingImport : AssetPostprocessor
         m.importTangents=ModelImporterTangents.None;
         m.addCollider=false;
         // Scaled MeshColliders need readable meshes in a player build; everything else stays GPU only.
-        m.isReadable=assetPath.EndsWith("Village.fbx")||assetPath.EndsWith("Rooms.fbx")||assetPath.EndsWith("Street.fbx");
+        m.isReadable=assetPath.EndsWith("Village.fbx")||assetPath.EndsWith("Rooms.fbx")||assetPath.EndsWith("Street.fbx")||assetPath.EndsWith("Alpine.fbx");
     }
     void OnPreprocessTexture()
     {
@@ -58,6 +58,18 @@ public sealed class LivingImport : AssetPostprocessor
         }
         Check(keys.Count==LivingRegion.Models*4,$"Expected {LivingRegion.Models} models with four variants each, found {keys.Count}");
         Check(hulls>=LivingPlans.All.Count+15,"Collision hulls "+hulls);
+        // Story map set: counted on its own because seeded regions do not load it.
+        var alpine=new HashSet<string>();var stage=Resources.Load<GameObject>("Living/Alpine");
+        Check(stage&&stage.transform.Find("Up")&&stage.transform.Find("North"),"Alpine / axes");
+        if(stage)foreach(var m in stage.GetComponentsInChildren<MeshFilter>(true))
+        {
+            alpine.Add(m.name);Check(m.sharedMesh&&m.sharedMesh.vertexCount>0,"Alpine/"+m.name);
+            if(m.name.EndsWith("_LC"))Check(m.sharedMesh&&m.sharedMesh.isReadable,"Alpine/"+m.name);
+        }
+        foreach(string id in LivingPlans.Alpine.Keys)foreach(string tail in new[]{"_L0","_L1","_L2","_L3","_LC"})
+        {
+            Check(alpine.Contains(id+tail),"Alpine "+id+tail);Check(alpine.Contains("In"+id+tail),"Alpine In"+id+tail);
+        }
         foreach(var key in keys)
             for(int l=0;l<4;l++)Check(keys.Contains(key.Substring(0,key.Length-1)+l),key);
         foreach(var f in new[]{"Horizon","Current","Surface","Terrain","Pane"})
@@ -75,7 +87,7 @@ public sealed class LivingImport : AssetPostprocessor
                 Check(t&&t.width==1024&&t.height==1024&&t.format==first.format&&t.mipmapCount==first.mipmapCount,"Skin "+f+tail);
             }
         }
-        foreach(var f in new[]{"Leaf_C","Leaf_N","Card_C","Card_N","Ripple"})Check(Resources.Load<Texture2D>("Living/"+f),f);
+        foreach(var f in new[]{"Leaf_C","Leaf_N","Card_C","Card_N","Frost_C","Frost_N","Ripple"})Check(Resources.Load<Texture2D>("Living/"+f),f);
         foreach(var f in new[]{"Canopy","Thunder","Downpour","Rapids"})Check(Resources.Load<AudioClip>("Living/"+f),f);
         foreach(int z in new[]{4,8,12,20})
             Check(LivingRegion.DetailLevel(400,z,false)==(z<12?1:0),"Zoom "+z);

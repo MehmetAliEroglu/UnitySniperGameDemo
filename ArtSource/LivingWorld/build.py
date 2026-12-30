@@ -1,4 +1,4 @@
-"""blender -b --factory-startup --python build.py -- <Village|Rooms|Street|Wild|Grove|Floor> [önizleme klasörü ad ...]"""
+"""blender -b --factory-startup --python build.py -- <Village|Rooms|Street|Wild|Grove|Floor|Alpine> [önizleme klasörü ad ...]"""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -33,6 +33,10 @@ elif group in ("Street", "Wild"):
 elif group in ("Grove", "Floor"):
     import flora
     for k, m in getattr(flora, group.lower())(): objs += [o for o in m.objects(k, mat) if not o.name.endswith("_LC")]
+elif group == "Alpine":
+    import alpine
+    for k, m in alpine.alpine(): objs += m.objects(k, mat)
+    (SRC / "Alpine.plans.json").write_text(json.dumps(alpine.ALPINE, indent=0))
 rep = export(group, objs)
 for n in sorted({k.rsplit("_", 1)[0] for k in rep}): print(f"  {n:10}", *(rep[f"{n}_L{l}"] for l in range(4)), "| çarpışma", rep.get(f"{n}_LC", "-"))
 bpy.ops.wm.save_as_mainfile(filepath=str(SRC / (group + ".blend")), compress=True)

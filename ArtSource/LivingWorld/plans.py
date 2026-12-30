@@ -14,5 +14,9 @@ for k, p in P.items():
     w = ",".join(f"new({f(x)},{f(z)},{f(y)},{f(-yaw)},{f(a)},{f(b)},{'true' if home else 'false'})" for x, y, z, yaw, a, b, ix, iy, home in p["windows"])
     b = lambda v: "true" if v else "false"
     o.append(f'        ["{k}"]=new Plan{{storeys={p["floors"]},attic={b(p["attic"])},cellar={b(p["cellar"])},door={b(p["door"] is True)},openings=new Opening[]{{{w}}}}},')
+o += ["    };", "    // Kar Vadisi kütük evleri: dış ölçü, baca ağzı ve pencereler (alpine.py)", "    public sealed class Cabin{public float w,h,d;public Vector3 chimney;public Opening[] openings;}", "    public static readonly Dictionary<string,Cabin> Alpine=new()", "    {"]
+for k, p in json.loads((S / "Alpine.plans.json").read_text()).items():
+    w = ",".join(f"new({f(x)},{f(z)},{f(y)},{f(-yaw)},{f(a)},{f(b)},{'true' if home else 'false'})" for x, y, z, yaw, a, b, ix, iy, home in p["windows"])
+    o.append(f'        ["{k}"]=new Cabin{{w={f(p["w"])},h={f(p["h"])},d={f(p["d"])},chimney=new({",".join(f(v) for v in p["chimney"])}),openings=new Opening[]{{{w}}}}},')
 o += ["    };", "}"]
 (S.parents[1] / "Assets/_Game/LivingWorld/LivingPlans.cs").write_text("\n".join(o) + "\n"); print("ok", len(LAYERS), len(P))

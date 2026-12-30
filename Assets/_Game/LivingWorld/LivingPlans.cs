@@ -40,4 +40,16 @@ public static class LivingPlans
         ["Arch"]=new Plan{storeys=0,attic=false,cellar=false,door=false,openings=new Opening[]{}},
         ["Cave"]=new Plan{storeys=0,attic=false,cellar=false,door=false,openings=new Opening[]{}},
     };
+    // Kar Vadisi kütük evleri: dış ölçü, baca ağzı ve pencereler (alpine.py)
+    public sealed class Cabin{public float w,h,d;public Vector3 chimney;public Opening[] openings;}
+    public static readonly Dictionary<string,Cabin> Alpine=new()
+    {
+        ["Cabin0"]=new Cabin{w=7f,h=3.2f,d=6f,chimney=new(-2.2f,6.72f,1f),openings=new Opening[]{new(-2.1f,1.52f,-2.9f,0f,0.95f,0.98f,true),new(2.1f,1.52f,-2.9f,0f,0.95f,0.98f,true),new(1.6f,1.52f,2.9f,0f,0.95f,0.98f,true),new(3.4f,1.52f,0f,-90f,0.95f,0.98f,true),new(-3.4f,1.52f,-1f,-90f,0.95f,0.98f,true)}},
+        ["Cabin1"]=new Cabin{w=8f,h=3.2f,d=6f,chimney=new(2.6f,6.72f,0.9f),openings=new Opening[]{new(-2.4f,1.52f,-2.9f,0f,0.95f,0.98f,true),new(2.4f,1.52f,-2.9f,0f,0.95f,0.98f,true),new(2f,1.52f,2.9f,0f,0.95f,0.98f,true),new(-1.6f,1.52f,2.9f,0f,0.95f,0.98f,true),new(3.9f,1.52f,-1.2f,-90f,0.95f,0.98f,true),new(-3.9f,1.52f,0f,-90f,0.95f,0.98f,true),new(3.9f,3.865f,0f,-90f,0.62f,0.6f,true),new(-3.9f,3.865f,0f,-90f,0.62f,0.6f,true)}},
+        ["Cabin2"]=new Cabin{w=9f,h=3.4f,d=7f,chimney=new(-3f,7.37f,1f),openings=new Opening[]{new(-2.7f,1.52f,-3.4f,0f,0.95f,0.98f,true),new(2.7f,1.52f,-3.4f,0f,0.95f,0.98f,true),new(2.4f,1.52f,3.4f,0f,0.95f,0.98f,true),new(-2.4f,1.52f,3.4f,0f,0.95f,0.98f,true),new(4.4f,1.52f,-1.4f,-90f,0.95f,0.98f,true),new(4.4f,1.52f,1.4f,-90f,0.95f,0.98f,true),new(-4.4f,1.52f,0f,-90f,0.95f,0.98f,true),new(4.4f,4.066f,0f,-90f,0.62f,0.6f,true),new(-4.4f,4.066f,0f,-90f,0.62f,0.6f,true)}},
+        ["Cabin3"]=new Cabin{w=7f,h=3.2f,d=6f,chimney=new(2.2f,6.72f,-1f),openings=new Opening[]{new(-2.1f,1.52f,-2.9f,0f,0.95f,0.98f,true),new(2.1f,1.52f,-2.9f,0f,0.95f,0.98f,true),new(-1.8f,1.52f,2.9f,0f,0.95f,0.98f,true),new(3.4f,1.52f,1.1f,-90f,0.95f,0.98f,true),new(-3.4f,1.52f,0f,-90f,0.95f,0.98f,true)}},
+        ["Lodge"]=new Cabin{w=11f,h=3.8f,d=8f,chimney=new(3.6f,8.22f,1.3f),openings=new Opening[]{new(-3f,1.52f,-3.9f,0f,0.95f,0.98f,true),new(3f,1.52f,-3.9f,0f,0.95f,0.98f,true),new(3.4f,1.52f,3.9f,0f,0.95f,0.98f,true),new(-3.4f,1.52f,3.9f,0f,0.95f,0.98f,true),new(5.4f,1.52f,-1.8f,-90f,0.95f,0.98f,true),new(5.4f,1.52f,1.8f,-90f,0.95f,0.98f,true),new(-5.4f,1.52f,1.8f,-90f,0.95f,0.98f,true),new(-5.4f,1.52f,-1.8f,-90f,0.95f,0.98f,true),new(5.4f,4.467f,0f,-90f,0.62f,0.6f,true),new(-5.4f,4.467f,0f,-90f,0.62f,0.6f,true)}},
+        ["Hut0"]=new Cabin{w=6f,h=3f,d=5f,chimney=new(1.6f,6.07f,0.8f),openings=new Opening[]{new(-1.8f,1.52f,-2.4f,0f,0.95f,0.98f,true),new(1.8f,1.52f,-2.4f,0f,0.95f,0.98f,true),new(2.9f,1.48f,0f,-90f,0.8f,0.9f,true),new(-2.9f,1.48f,0.8f,-90f,0.8f,0.9f,true)}},
+        ["Hut1"]=new Cabin{w=6f,h=3f,d=5f,chimney=new(-1.6f,6.07f,0.8f),openings=new Opening[]{new(-1.8f,1.52f,-2.4f,0f,0.95f,0.98f,true),new(1.8f,1.52f,-2.4f,0f,0.95f,0.98f,true),new(0f,1.65f,2.4f,0f,0.7f,0.6f,true),new(2.9f,1.48f,0f,-90f,0.8f,0.9f,true)}},
+    };
 }

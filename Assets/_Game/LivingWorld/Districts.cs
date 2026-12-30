@@ -22,41 +22,6 @@ public sealed partial class LivingRegion
     readonly List<Vector3> streams=new();
     Vector3 fall;
     static Vector3 Position(Piece p)=>new Vector3(p.x,p.y,p.z);
-    GameObject Node(string id,Vector3 p)
-    {
-        var g=new GameObject(id);
-        g.transform.SetParent(transform,false);g.transform.position=p;
-        return g;
-    }
-    GameObject Prop(string id,Vector3 p,bool visible=true,bool solid=false)
-    {
-        var root=Node(id,p);
-        var b=models[id].lod[0];
-        var obj=Node(id+" mesh",p);
-        obj.transform.SetParent(root.transform,false);
-        obj.transform.localPosition=b.basis.GetColumn(3);
-        obj.transform.localRotation=b.basis.rotation;
-        obj.transform.localScale=b.basis.lossyScale;
-        if(visible)
-        {
-            obj.AddComponent<MeshFilter>().sharedMesh=b.mesh;
-            obj.AddComponent<MeshRenderer>().sharedMaterial=b.material;
-        }
-        if(solid)obj.AddComponent<MeshCollider>().sharedMesh=models[id].solid?models[id].solid:models[id].lod[2].mesh;
-        return root;
-    }
-    static void Box(GameObject g,Vector3 c,Vector3 size)
-    {
-        var b=g.AddComponent<BoxCollider>();b.center=c;b.size=size;
-    }
-    Light Bulb(Transform parent,Vector3 local,float radius)
-    {
-        var lamp=Node("Amber",Vector3.zero);
-        lamp.transform.SetParent(parent,false);lamp.transform.localPosition=local;
-        var l=lamp.AddComponent<Light>();l.color=new Color(1,.58f,.26f);l.range=radius;
-        l.intensity=3;l.shadows=LightShadows.None;l.enabled=false;
-        return l;
-    }
     void Settle()
     {
         var poles=new Dictionary<int,Vector3>();
@@ -141,7 +106,6 @@ public sealed partial class LivingRegion
     // Rooms, curtains and panes appear whenever the shell still has real openings, so a scope looks into lived-in houses.
     void Furnish(Vector3 pos,float zoom)
     {
-        var glass=models["Pane"];var cloth=models["Curtain"];
         foreach(var h in homes)
         {
             float d=Vector3.Distance(h.p,pos)/zoom;
@@ -156,22 +120,7 @@ public sealed partial class LivingRegion
                 room.e.lod[level].Add(room.matrix);
             }
             for(int k=0;k<h.glass.Length;k++)
-            {
-                var o=h.plan.openings[k];
-                var turn=Quaternion.Euler(0,o.yaw,0);
-                if(!h.glass[k].broken)glass.lod[0].Add(Matrix4x4.TRS(h.p+o.p,turn,new Vector3(o.w,o.h,1)));
-                if(!o.cloth||tier==0&&d>30)continue;
-                // Two gathered curtains hang behind the glass, always on the room's side.
-                Vector3 inward=turn*Vector3.forward;
-                if(Vector3.Dot(inward,o.p-Vector3.up*o.p.y)>0)inward=-inward;
-                Vector3 across=turn*Vector3.right;
-                float wide=o.w*.30f;
-                foreach(int side in new[]{-1,1})
-                {
-                    Vector3 at=h.p+o.p+inward*.23f+across*(side*o.w*.40f-wide*.5f)-Vector3.up*(o.h*.5f+.10f);
-                    cloth.lod[level].Add(Matrix4x4.TRS(at,turn,new Vector3(wide/1.1f,(o.h+.2f)/1.52f,1)));
-                }
-            }
+                Window(Matrix4x4.Translate(h.p),h.plan.openings[k],h.glass[k].broken,level,tier>0||d<=30);
         }
     }
     void Cable(Vector3 a,Vector3 b)
@@ -200,11 +149,7 @@ public sealed partial class LivingRegion
                 h.contents=Node("Furniture",h.p);
                 foreach(var room in h.rooms)
                 {
-                    var hull=Node("Hull",Vector3.zero);var b=room.e.lod[0].basis;
-                    hull.transform.SetParent(h.contents.transform,false);
-                    hull.transform.position=room.p+(Vector3)b.GetColumn(3);
-                    hull.transform.rotation=b.rotation;hull.transform.localScale=b.lossyScale;
-                    hull.AddComponent<MeshCollider>().sharedMesh=room.e.solid;
+                    Hull(room.e,h.contents.transform,room.p,0,1);
                 }
             }
             if(h.contents&&h.contents.activeSelf!=r<55*55)h.contents.SetActive(r<55*55);
@@ -353,13 +298,6 @@ public sealed partial class LivingRegion
         var g=new Gradient();g.SetKeys(new[]{new GradientColorKey(Color.white,0)},new[]{new GradientAlphaKey(0,0),new GradientAlphaKey(1,.25f),new GradientAlphaKey(0,1)});
         fade.color=g;
         go.GetComponent<ParticleSystemRenderer>().sharedMaterial=SoftParticle();
-    }
-    // Same soft sprite that the weather already uses.
-    Material SoftParticle()
-    {
-        var probe=WeatherFX.Create(WeatherFX.Kind.Dust,transform);
-        var m=probe.GetComponentInChildren<ParticleSystemRenderer>().sharedMaterial;
-        Destroy(probe.gameObject);return m;
     }
     void NearStones(Vector3 p)
     {
