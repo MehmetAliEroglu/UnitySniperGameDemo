@@ -98,6 +98,16 @@ public class CareerTracker : MonoBehaviour
         killXp += 50;
         int mastery = 1;
         Count("kills");
+        if (k.vehicle)
+        {
+            // Araçla öldürme: silah ustalığı, atış serisi ve mesafe rekorları değişmez
+            if (k.isVip)
+            {
+                vipXp += 150;
+                if (Convoy.Instance && k.enemy == Convoy.Instance.Vip) Count("convoy_vip");
+            }
+            return;
+        }
 
         if (k.headshot)
         {

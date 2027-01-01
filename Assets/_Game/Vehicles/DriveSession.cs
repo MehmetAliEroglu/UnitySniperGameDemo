@@ -39,7 +39,9 @@ public sealed class DriveSession : MonoBehaviour
     bool entering,leaving,reverse,doorShut;
     float noticeEnd,scan,shake,shot;
     string message;
-    Vector3 head,headSpeed,lastVelocity,trackPoint,smoothAim;
+    Vector3 head,headSpeed,lastVelocity,trackPoint,smoothAim,lastAnchor;
+    Vector2 lookLeft;                   // mouse movement not yet shown
+    float chaseLag,cabinLag,lastYaw,lookIdle,boom;
     readonly List<Transform> supplies=new();
     int shotIndex;
     const float FarDistance=130;
@@ -138,6 +140,7 @@ public sealed class DriveSession : MonoBehaviour
         body.detectCollisions=false;body.isKinematic=true;
         entering=true;transition=0;lookYaw=lookPitch=orbit=0;doorShut=false;
         head=headSpeed=Vector3.zero;shake=0;lastVelocity=Vector3.zero;shot=0;
+        lookLeft=Vector2.zero;chaseLag=cabinLag=lookIdle=boom=0;lastYaw=target.transform.eulerAngles.y;lastAnchor=smoothAim=target.seat.position;
         car.Occupy(true);car.handbrake=true;
         car.rig.Door(true);if(!car.Data.compact)car.effects.Play("Door",.7f);
     }
@@ -197,7 +200,7 @@ public sealed class DriveSession : MonoBehaviour
         {result=true;allowed=Mathf.Min(allowed,Mathf.Max(.02f,hits[i].distance-.084f));}
         return result;
     }
-    void Notice(string text){message=text;noticeEnd=Time.time+2.2f;}
+    public void Notice(string text){message=text;noticeEnd=Time.time+2.2f;}
     bool Station(Vector3 p)
     {
         foreach(var s in pumps)if((s-p).sqrMagnitude<81)return true;
@@ -297,13 +300,15 @@ public sealed class DriveSession : MonoBehaviour
             reverse=Input.GetKey(KeyCode.C);car.handbrake=Input.GetKey(KeyCode.Space);
             float steer=(Input.GetKey(KeyCode.D)?1:0)-(Input.GetKey(KeyCode.A)?1:0);
             float gas=(Input.GetKey(KeyCode.W)?1:0)-(Input.GetKey(KeyCode.S)?1:0);
-            Vector2 look=new Vector2(Input.GetAxisRaw("Mouse X"),-Input.GetAxisRaw("Mouse Y"))*2.6f;
+            // Own sensitivity; the setting on foot and through the scope is not touched. Mouse movement is a distance, so no deltaTime.
+            float sense=GameSettings.VehicleSensitivity,flip=GameSettings.InvertY?1:-1;
+            Vector2 look=new Vector2(Input.GetAxisRaw("Mouse X"),flip*Input.GetAxisRaw("Mouse Y"))*sense;
 #if ENABLE_INPUT_SYSTEM
             if(pad!=null)
             {
                 if(steer==0)steer=pad.leftStick.x.ReadValue();
                 if(gas==0)gas=pad.rightTrigger.ReadValue()-pad.leftTrigger.ReadValue();
-                look+=Vector2.Scale(pad.rightStick.ReadValue(),new Vector2(1,-1))*Time.deltaTime*122;
+                look+=Vector2.Scale(pad.rightStick.ReadValue(),new Vector2(1,flip))*(Time.deltaTime*DriveTuning.View.PadRate*sense);
                 car.handbrake|=pad.buttonSouth.isPressed;view|=pad.buttonNorth.wasPressedThisFrame;
                 ignition|=pad.buttonEast.wasPressedThisFrame;lights|=pad.dpad.up.wasPressedThisFrame;
                 reverse|=pad.rightStickButton.isPressed;horn|=pad.leftStickButton.isPressed;
@@ -311,7 +316,7 @@ public sealed class DriveSession : MonoBehaviour
                 manual|=pad.dpad.down.wasPressedThisFrame;up|=pad.rightShoulder.wasPressedThisFrame;down|=pad.leftShoulder.wasPressedThisFrame;
             }
 #endif
-            if(view){mode=(mode+1)%4;lookYaw=lookPitch=orbit=shot=0;}
+            if(view){mode=(mode+1)%4;lookYaw=lookPitch=orbit=shot=boom=0;lookLeft=Vector2.zero;}
             if(ignition)
             {
                 if(!car.engine&&car.Health<=0)Notice("Motor çalışmıyor: tamir gerekli");
@@ -325,7 +330,10 @@ public sealed class DriveSession : MonoBehaviour
             car.effects.Horn(horn);car.throttle=gas;car.turn=steer;
             if(car.Upturned&&Input.GetKeyDown(KeyCode.U)||pushUpright&&car.Upturned){car.Upright();Notice("Araç düzeltildi");}
             Service(car,fix,fill);
-            lookYaw+=look.x;lookPitch=Mathf.Clamp(lookPitch+look.y,-33,51);
+            lookIdle=look.sqrMagnitude>1e-6f?0:lookIdle+Time.deltaTime;
+            lookLeft+=look;
+            var shown=lookLeft*(1-Mathf.Exp(-DriveTuning.View.MouseSmooth*Time.deltaTime));lookLeft-=shown;
+            lookYaw+=shown.x;lookPitch=Mathf.Clamp(lookPitch+shown.y,-33,51);
             if(mode==0)lookYaw=Mathf.Clamp(lookYaw,-105,105);
         }
         hud.Show(car,null,Time.time<noticeEnd?message:null,repairs,cans,Station(car.transform.position));
@@ -348,9 +356,15 @@ public sealed class DriveSession : MonoBehaviour
         var velocity=car.body.linearVelocity;
         var push=Vector3.ClampMagnitude((velocity-lastVelocity)/dt,26);lastVelocity=velocity;
         if(moving)push=Vector3.zero;
-        float step=Mathf.Min(dt,.033f);
-        headSpeed+=(-tr.InverseTransformDirection(push)*.17f-head*150-headSpeed*16)*step;
-        head=Vector3.ClampMagnitude(head+headSpeed*step,.055f);
+        // Exact solution over the frame: the same sway at 30 and 144 frames per second.
+        var sway=-tr.InverseTransformDirection(push)*.17f;
+        for(int i=0;i<3;i++){float x=head[i],v=headSpeed[i];Smooth.Spring(ref x,ref v,sway[i],150,16,dt);head[i]=x;headSpeed[i]=v;}
+        head=Vector3.ClampMagnitude(head,.055f);
+        // The view turns with the car, but softly: it trails by a few degrees and never more than the limit.
+        float heading=tr.eulerAngles.y;
+        chaseLag=Smooth.Trail(chaseLag,lastYaw,heading,DriveTuning.View.ChaseFollow,DriveTuning.View.ChaseMaxLag,dt);
+        cabinLag=Smooth.Trail(cabinLag,lastYaw,heading,DriveTuning.View.CabinFollow,DriveTuning.View.CabinMaxLag,dt);
+        lastYaw=heading;if(moving)chaseLag=cabinLag=0;
         shake=Mathf.MoveTowards(shake,0,dt*1.8f);
         float rough=(car.Surface==Road.Asphalt?.12f:car.Surface==Road.Rock?1:.55f)*speed+(car.engine&&speed<.01f?.05f:0);
         float noise=Time.time*17;
@@ -359,17 +373,20 @@ public sealed class DriveSession : MonoBehaviour
         Vector3 pos;Quaternion rot;float fov;
         if((first||mode==2)&&!reverse)
         {
+            smoothAim=anchor+Vector3.up*.22f;boom=0;
             pos=(first?car.cab:car.nose).position+tr.TransformDirection(head*(first?1:.35f)+jitter+(first?car.rig.ViewShift:Vector3.zero));
             // On two wheels the horizon stays calmer than the machine.
             var level=car.Data.bike?Quaternion.Slerp(tr.rotation,Quaternion.LookRotation(tr.forward,Vector3.up),.45f):tr.rotation;
-            rot=level*Quaternion.Euler(lookPitch+(first?car.rig.ViewPitch:2)-head.z*42,lookYaw+(first?car.Steer*.16f:0),-head.x*36);
+            rot=level*Quaternion.Euler(lookPitch+(first?car.rig.ViewPitch:2)-head.z*42,lookYaw-cabinLag,-head.x*36);
             fov=(first?72:64)+speed*10;
         }
         else
         {
             bool cinema=mode==3&&!reverse&&!moving;
             float size=car.Data.compact?.69f:1;
-            smoothAim=Vector3.Lerp(entering?anchor:smoothAim,anchor+Vector3.up*.22f,moving?1:1-Mathf.Exp(-dt*14));
+            // Only the height is softened: bumps disappear, while the car never runs away from the camera.
+            float top=anchor.y+.22f;
+            smoothAim=new Vector3(anchor.x,moving?top:Smooth.Follow(smoothAim.y,lastAnchor.y+.22f,top,DriveTuning.View.AimFollow,dt),anchor.z);
             var aim=smoothAim;
             fov=60+speed*13;
             if(cinema)
@@ -391,14 +408,17 @@ public sealed class DriveSession : MonoBehaviour
             }
             else
             {
-                float yaw=tr.eulerAngles.y+lookYaw+(reverse?180:0);
+                float yaw=heading-chaseLag+lookYaw+(reverse?180:0);
                 // Mouse look is free; the camera returns behind the vehicle only while driving and not looking around.
-                if(!moving&&car.Kph>12&&Mathf.Abs(Input.GetAxisRaw("Mouse X"))<.01f)lookYaw=Mathf.MoveTowardsAngle(lookYaw,0,dt*38*speed*3);
+                if(!moving&&car.Kph>DriveTuning.View.ReturnKph&&lookIdle>DriveTuning.View.IdleBeforeReturn)
+                    lookYaw=Mathf.DeltaAngle(0,lookYaw)*Mathf.Exp(-dt*DriveTuning.View.ReturnRate*Mathf.Clamp01(.3f+speed*2));
                 var back=Quaternion.Euler(Mathf.Clamp(13+lookPitch,-5,66),yaw,0)*Vector3.back;
                 float length=6.2f*size+speed*1.9f;
-                pos=moving||reverse?aim+back*length:Vector3.Lerp(cam.transform.position,aim+back*length,1-Mathf.Exp(-dt*(9+speed*14)));
+                // Shortens at once in front of a wall and grows back gently.
+                boom=boom<=0||moving?length:Mathf.Min(length,boom+(length-boom)*(1-Mathf.Exp(-dt*DriveTuning.View.BoomOut)));
+                pos=aim+back*boom;
             }
-            if(Blocked(aim,pos,.236f,out float safe))pos=aim+(pos-aim).normalized*safe;
+            if(Blocked(aim,pos,.236f,out float safe)){pos=aim+(pos-aim).normalized*safe;if(!cinema)boom=Mathf.Max(.1f,safe);}
             float floor=w.Surface(pos.x,pos.z)+.3f;if(pos.y<floor)pos.y=floor;
             pos+=cam.transform.TransformDirection(jitter)*1.5f;
             var sight=aim-pos;rot=Quaternion.LookRotation(sight.sqrMagnitude>.001f?sight.normalized:tr.forward,Vector3.up);
@@ -415,6 +435,7 @@ public sealed class DriveSession : MonoBehaviour
             if(Blocked(anchor,pos,.12f,out float free))pos=anchor+(pos-anchor).normalized*free;
             fov=Mathf.Lerp(cam.fieldOfView,leaving?oldFov:fov,k);
         }
+        lastAnchor=anchor;
         cam.transform.SetPositionAndRotation(pos,rot);
         cam.nearClipPlane=first||moving?.045f:Mathf.Min(near,.15f);
         cam.fieldOfView=mode==3&&!moving?Mathf.Lerp(cam.fieldOfView,fov,1-Mathf.Exp(-dt*9)):Mathf.Lerp(cam.fieldOfView,fov,1-Mathf.Exp(-dt*6));

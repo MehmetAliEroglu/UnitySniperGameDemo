@@ -63,6 +63,7 @@ public sealed class DriveCar : MonoBehaviour, IDamageable, IImpactReceiver
     float ignition,impactCooldown,parked,steerInput;
     LivingClimate climate;
     Land land;
+    DriveImpact people;
 
     public void Place(Land world,LivingClimate weather,int percent)
     {
@@ -72,6 +73,7 @@ public sealed class DriveCar : MonoBehaviour, IDamageable, IImpactReceiver
         body.maxAngularVelocity=5.5f;
         body.linearDamping=Grip.Damping(Data);
         body.interpolation=RigidbodyInterpolation.Interpolate;
+        people=new DriveImpact(this);
         foreach(var a in wheels){a.wheel.ConfigureVehicleSubsteps(8,12,5);a.wheel.brakeTorque=Data.mass*4;}
         effects.Prepare(this);rig.Prepare(this);
     }
@@ -171,14 +173,14 @@ public sealed class DriveCar : MonoBehaviour, IDamageable, IImpactReceiver
 
         // ---- steering
         float grip=Grip.Mu(Surface,Wet,false);
-        steerInput=Mathf.MoveTowards(steerInput,turn,dt*(Mathf.Abs(turn)<Mathf.Abs(steerInput)?5.2f:3.1f));
+        steerInput=Smooth.Steer(steerInput,turn,speed,dt);
         if(spec.bike)
         {
             float want=Grip.Lean(steerInput,f,grip);
             Lean=Mathf.MoveTowards(Lean,want,dt*(48+Mathf.Abs(want-Lean)*3.4f));
-            Steer=Mathf.MoveTowards(Steer,Grip.BikeSteer(spec,steerInput,Lean,f,wheelbase),dt*150);
+            Steer=Mathf.MoveTowards(Steer,Grip.BikeSteer(spec,steerInput,Lean,f,wheelbase),dt*DriveTuning.Steering.WheelRateCompact);
         }
-        else Steer=Mathf.MoveTowards(Steer,Grip.Steer(spec,steerInput,speed),dt*(spec.compact?150:112));
+        else Steer=Mathf.MoveTowards(Steer,Grip.Steer(spec,steerInput,speed),dt*(spec.compact?DriveTuning.Steering.WheelRateCompact:DriveTuning.Steering.WheelRate));
 
         // ---- wheels
         bool still=speed<.7f&&Mathf.Abs(throttle)<.06f;
@@ -226,7 +228,10 @@ public sealed class DriveCar : MonoBehaviour, IDamageable, IImpactReceiver
             }
         }
         else Fly();
+        people.Step(dt);
     }
+    /// <summary>A person was hit hard: the driver feels it, the car is not damaged.</summary>
+    public void Struck(float speed){if(active&&DriveSession.Current)DriveSession.Current.Shake(Mathf.Min(.5f,.12f+speed*.02f));}
     static float Consumption(Spec s)=>s.compact?.62f:1+(s.mass-1890)*.00022f;
     float Share(Corner a)
     {
@@ -285,15 +290,20 @@ public sealed class DriveCar : MonoBehaviour, IDamageable, IImpactReceiver
         =>effects.Bullet(transform.InverseTransformPoint(hit.point),transform.InverseTransformDirection(direction));
     void OnCollisionEnter(Collision collision)
     {
-        if(Far||collision.contactCount==0||impactCooldown>Time.time)return;
+        if(Far||collision.contactCount==0)return;
+        // People never damage the car; DriveImpact decides what happens to them.
+        if(people!=null&&DriveImpact.IsPerson(collision.collider)){people.Restore(collision.collider);return;}
+        var other=collision.rigidbody;
+        if(other&&!other.isKinematic&&other.mass<DriveTuning.Hit.LightObject)return;
+        if(impactCooldown>Time.time)return;
         var point=collision.GetContact(0);
         float v=Mathf.Abs(Vector3.Dot(collision.relativeVelocity,point.normal));
         // Landing on the belly after a jump is a scrape, not a crash.
         if(point.normal.y>.75f)v*=.45f;
-        if(v<3.6f)return;
-        impactCooldown=Time.time+.32f;
-        effects.Play("Impact",Mathf.Clamp01(v/14));
-        TakeDamage((v-3.6f)*13);
+        if(v<DriveTuning.Crash.MinSpeed)return;
+        impactCooldown=Time.time+DriveTuning.Crash.Cooldown;
+        effects.Impact(v);
+        TakeDamage((v-DriveTuning.Crash.MinSpeed)*DriveTuning.Crash.Damage);
         effects.Crash(transform.InverseTransformPoint(point.point),transform.InverseTransformDirection(point.normal),v);
         if(active&&DriveSession.Current)DriveSession.Current.Shake(v*.05f);
     }

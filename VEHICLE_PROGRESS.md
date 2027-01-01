@@ -60,7 +60,27 @@ Son görsel turda oyun kodunda düzeltilenler:
 
 Denetim: `dotnet run -c Release --project Tools/Navigation/Navigation.csproj -- <klasör>`. Çizilen okun ucunu ve koniyi beş yönde ölçer; yolları, suyu ve binaları dünya verisiyle karşılaştırır; örnek resimler yazar.
 
+## 7 · Kamera hızı, insana çarpma, motor sesleri
+Bütün eşikler tek dosyada: `Vehicles/Core/DriveTuning.cs` (`View`, `Steering`, `Hit`, `Crash`, `Sound`).
+
+**Kamera ve direksiyon:** fare sabit 2,6 katla okunuyordu (yayada varsayılan 2) ve ayarlar etkisizdi. Kabinde direksiyon açısı bakışa ikinci kez ekleniyordu, tam kırma 0,32 sn sürüyordu, baş yayı kare hızına bağlıydı.
+- Ayarlar'da "Araç kamera hassasiyeti" (0,1-4, varsayılan 1). Yaya ve dürbün değişmedi. "Fareyi ters çevir" artık araçta da geçerli.
+- Kamera aracı yumuşak izler: dışarıda en çok 9°, kabinde en çok 4° geriden. Yumuşatmalar geçen sürenin tam çözümüdür (`Smooth`), kare hızından etkilenmez.
+- Tam kırma dururken 0,5 sn, 120 km/h'te 0,87 sn. Ön teker açısı hızla eskisinden çok azalır (Ranger 120 km/h: 4,1° -> 2,9°).
+
+**İnsana çarpma:** `OnCollisionEnter` neye çarptığına bakmadan yalnızca araca hasar yazıyordu. Yaşayan askerin vuruş kutuları kinematik olduğundan fizik onu sonsuz kütleli duvar sayıyordu.
+- `DriveImpact` çarpışmayı her fizik adımında kendisi ölçer. İnsan ve araç ayrı katmanda (`People` 28, `Vehicle` 29), çözücüde çarpışmazlar; araç bu yüzden takılmaz ve zıplamaz.
+- 11 km/h altı iter, 34 km/h'e kadar sendeletir ve yaralar, üstü öldürür. Hafif araçlarda sınır biraz yüksektir. Ragdoll aracın yönünde savrulur: ileri en çok 13 m/sn, yukarı 5,5 m/sn.
+- Temas başına bir hasar. Araç hasar almaz, hızının en çok %5'ini kaybeder. Duvar, ağaç ve araç hasarı aynı.
+- Öldürme oyuncuya yazılır (`KillInfo.vehicle`); kafadan vuruş serisi, mesafe rekoru ve silah ustalığı değişmez.
+- Kurtarılacak sivil yalnızca kenara itilir: oyuncuyu izlediği için geri manevrada ölüp görevi bitirirdi.
+
+**Ses:** `DriveSound` rölanti, düşük ve yüksek devir döngülerini eşit güçte geçirir; perde devir ve gazla değişir. Dışarıda 3D, kabinde alçak geçiren filtre. Kayıtlar CC0: `SES_LISANSLARI.md`, üretim betiği `ArtSource/Drive/sounds.py`.
+
+Denetim: `dotnet run -c Release --project Tools/Driving`.
+
 ## Unity'de test edilmedi
+- Kamera hissi, askerin sendelemesi, ragdoll savrulması, tekerleklerin ceset üstünden geçmesi, seslerin kulakla dengesi
 - Gösterge ekranının camın üstüne oturması, mini haritanın dürbün, araç ve duraklatma geçişleri
 - Prefab kurulumu, gerçek PhysX sürüşü, ulaşılan hızlar ve devrilme davranışı
 - Sürücü pozunun koltuğa ve gidona oturması

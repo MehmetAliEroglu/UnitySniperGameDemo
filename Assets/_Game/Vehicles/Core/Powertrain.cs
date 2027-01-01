@@ -107,7 +107,7 @@ namespace Roaming
         /// <summary>Aerodynamic drag in newtons at a speed in m/s.</summary>
         public static float Air(Spec s,float mps)=>mps*mps*(s.bike?.21f:s.compact?.24f:.52f);
         /// <summary>Front wheel angle for a steering input in -1..1; large at parking speed, calm at top speed.</summary>
-        public static float Steer(Spec s,float turn,float kph)=>turn*s.steer/(1+kph*kph*(s.compact?.00062f:.00054f));
+        public static float Steer(Spec s,float turn,float kph)=>turn*s.steer/(1+kph*kph*(s.compact?DriveTuning.Steering.FalloffCompact:DriveTuning.Steering.Falloff));
         /// <summary>Lean angle in degrees the tyre can carry; the bike never leans past the grip of its surface.</summary>
         public static float Lean(float turn,float mps,float mu)
         {

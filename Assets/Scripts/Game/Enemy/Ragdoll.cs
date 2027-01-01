@@ -33,6 +33,9 @@ public class Ragdoll : MonoBehaviour, IDeathReaction
 
     public bool IsBuilt => parts.Count >= 6;
     public Transform HeadBone { get; private set; }
+    /// <summary>Yaşarken yürüme hızı (m/sn).</summary>
+    public Vector3 Velocity => active ? Vector3.zero : velocity;
+    public Rigidbody Hips => parts.Count > 0 ? parts[0].body : null;
 
     // =====================================================================
     #region Kurulum
@@ -285,6 +288,44 @@ public class Ragdoll : MonoBehaviour, IDeathReaction
 
         DropWeapon(dir);
         BodyFallSound.Attach(parts[0].body, transform);
+    }
+
+    /// <summary>
+    /// Araç çarpması: ölümden hemen sonra bütün vücuda aracın yönünde hız verir. Tampon bacaklara vurur, gövde kaputa doğru
+    /// geriden gelir. limit: hiçbir uzuv bundan hızlı gidemez (m/sn).
+    /// </summary>
+    public void Throw(Vector3 forward, float up, float limit, Vector3 point)
+    {
+        if (!active) return;
+        Vector3 spin = Vector3.Cross(Vector3.up, forward);
+        float speed = forward.magnitude;
+        float low = float.MaxValue, high = float.MinValue;
+        foreach (Part p in parts)
+        {
+            low = Mathf.Min(low, p.body.worldCenterOfMass.y);
+            high = Mathf.Max(high, p.body.worldCenterOfMass.y);
+        }
+        foreach (Part p in parts)
+        {
+            float height = Mathf.InverseLerp(low, high, p.body.worldCenterOfMass.y);   // 0 ayak, 1 baş
+            p.body.maxLinearVelocity = limit;
+            p.body.linearVelocity = forward * Mathf.Lerp(1.08f, 0.86f, height) + Vector3.up * (up * Mathf.Lerp(1.15f, 0.9f, height));
+            p.body.angularVelocity = spin.normalized * -Mathf.Min(5f, speed * 0.3f) + Random.insideUnitSphere * Mathf.Min(1.5f, speed * 0.12f);
+        }
+    }
+
+    /// <summary>Araç hâlâ vücuda değiyorsa onu en az bu hızla önünde götürür (araç etkilenmez).</summary>
+    public void Carry(Vector3 direction, float speed, float up)
+    {
+        if (!active) return;
+        foreach (Part p in parts)
+        {
+            Vector3 v = p.body.linearVelocity;
+            float along = Vector3.Dot(v, direction);
+            if (along < speed) v += direction * (speed - along);
+            if (v.y < up) v.y = up;
+            p.body.linearVelocity = v;
+        }
     }
 
     void DropWeapon(Vector3 dir)

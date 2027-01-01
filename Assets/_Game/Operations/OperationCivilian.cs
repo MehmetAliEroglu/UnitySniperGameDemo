@@ -4,6 +4,11 @@ using UnityEngine;
 
 public sealed class OperationCivilian : MonoBehaviour, IDamageable
 {
+    public static readonly List<OperationCivilian> All=new();
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()=>All.Clear();
+    void OnEnable()=>All.Add(this);
+    void OnDisable()=>All.Remove(this);
     float hp=100;
     public bool dead=>hp<=0;
     Transform escort;

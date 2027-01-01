@@ -374,14 +374,16 @@ public partial class MainMenu : MonoBehaviour
     CanvasGroup BuildSettingsView(Transform root)
     {
         CanvasGroup view = View(root, "SettingsView");
-        RectTransform panel = UIKit.Rect("Settings", view.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(110f, -110f), new Vector2(760f, 0f));
+        RectTransform panel = UIKit.Rect("Settings", view.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(110f, -138f), new Vector2(760f, 0f));
         panel.gameObject.AddComponent<Image>().color = UIKit.PanelDark;
-        var layout = UIKit.VerticalLayout(panel.gameObject, 36, 8f);
+        var layout = UIKit.VerticalLayout(panel.gameObject, 36, 6f);
         layout.padding = new RectOffset(40, 40, 32, 34);
 
         UIKit.Text(panel, "AYARLAR", 36f, UIKit.Gold, TextAlignmentOptions.TopLeft, true);
 
         UIKit.Slider(panel, "Fare hassasiyeti", 0.2f, 8f, GameSettings.Sensitivity, v => GameSettings.Sensitivity = v, v => v.ToString("0.0"));
+        UIKit.Slider(panel, "Araç kamera hassasiyeti", Roaming.DriveTuning.View.Min, Roaming.DriveTuning.View.Max, GameSettings.VehicleSensitivity,
+            v => GameSettings.VehicleSensitivity = v, v => v.ToString("0.0"));
         UIKit.Slider(panel, "Görüş alanı (FOV)", 50f, 95f, GameSettings.Fov, v => GameSettings.Fov = Mathf.Round(v), v => Mathf.RoundToInt(v).ToString());
         UIKit.Slider(panel, "Ses seviyesi", 0f, 1f, GameSettings.Volume, v => GameSettings.Volume = v, v => $"%{Mathf.RoundToInt(v * 100f)}");
         UIKit.Slider(panel, "Müzik", 0f, 1f, GameSettings.MusicVolume, v => GameSettings.MusicVolume = v, v => $"%{Mathf.RoundToInt(v * 100f)}");

@@ -106,6 +106,7 @@ public partial class SoldierBrain : MonoBehaviour
     bool canSeePlayer;
     float playerDistance;
     float walkPhase;
+    float staggerTimer;
 
     Transform visual, legL, legR, muzzle, head;
     SoldierAnimator anim;
@@ -193,6 +194,17 @@ public partial class SoldierBrain : MonoBehaviour
         if (dt <= 0f) return;
 
         FindPlayer();
+        if (staggerTimer > 0f)
+        {
+            // Araç çarptı: dengesini toplayana kadar yürüyemez, nişan alamaz, telsize uzanamaz
+            staggerTimer -= dt;
+            moving = false;
+            sniperAim = Mathf.Min(sniperAim, 0f);
+            IsAimingAtPlayer = false;
+            Animate(dt);
+            UpdateEffects(dt);
+            return;
+        }
         if (Passive)
         {
             UpdatePatrol(dt);
@@ -569,6 +581,13 @@ public partial class SoldierBrain : MonoBehaviour
         lastKnownPlayerPos = suspectedPosition;
         awareness = Mathf.Max(awareness, 0.4f);
         if (state != State.Alert) SetState(State.Alert);
+    }
+
+    /// <summary>Sendeletir: verilen süre boyunca asker hiçbir şey yapamaz (araç çarpması).</summary>
+    public void Stagger(float time)
+    {
+        staggerTimer = Mathf.Max(staggerTimer, time);
+        if (anim) anim.TriggerHit();
     }
 
     /// <summary>

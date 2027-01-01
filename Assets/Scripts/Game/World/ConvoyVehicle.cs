@@ -133,7 +133,9 @@ public class ConvoyVehicle : MonoBehaviour, IDamageable, IKeepAliveOnDeath
     void SetupEngineSound()
     {
         engine = gameObject.AddComponent<AudioSource>();
-        engine.clip = AmbienceSynth.DieselEngine;
+        // CC0 ağır dizel kaydı (SES_LISANSLARI.md); dosya yoksa üretilen ses çalar
+        AudioClip recorded = Resources.Load<AudioClip>("Drive/Sounds/Truck/Idle");
+        engine.clip = recorded ? recorded : AmbienceSynth.DieselEngine;
         engine.loop = true;
         engine.spatialBlend = 1f;
         engine.spread = 40f;

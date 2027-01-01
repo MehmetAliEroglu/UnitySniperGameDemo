@@ -22,13 +22,12 @@ public sealed class DriveEffects : MonoBehaviour
     DriveCar car;
     bool cockpit,used,dented;
     int lampSide;                       // bit 0: left lamp broken, bit 1: right
-    readonly Dictionary<string,AudioClip> samples=new();
+    DriveSound sound;
     readonly Dictionary<MeshFilter,Mesh> originals=new();
-    AudioSource motor,horn,air,tires,skid,one,exhaust;
     ParticleSystem smoke,dust,fumes,sparks,shards;
     TrailRenderer[] tracks;
     MaterialPropertyBlock block;
-    float mud,snowed,updateAt,suspension,nextJolt,blink,brakeGlow,lastLoad,popAt;
+    float mud,snowed,updateAt,suspension,nextJolt,blink,brakeGlow;
     Road last;
     Camera rearView;
     RenderTexture feed;
@@ -43,38 +42,12 @@ public sealed class DriveEffects : MonoBehaviour
     }
 
     // ---------------------------------------------------------------- sound
-    AudioClip Sample(string key)
-    {
-        if(!samples.TryGetValue(key,out var clip))samples[key]=clip=Resources.Load<AudioClip>("Drive/"+key);
-        return clip;
-    }
-    public void Play(string key,float volume=1)
-    {
-        if(!one)one=Source(null);
-        var a=Sample(key);if(a)one.PlayOneShot(a,.57f*volume);
-    }
-    AudioSource Source(string k)
-    {
-        var a=gameObject.AddComponent<AudioSource>();a.spatialBlend=.84f;a.minDistance=3;a.maxDistance=110;
-        a.playOnAwake=false;a.dopplerLevel=.15f;
-        if(k!=null){a.clip=Sample(k);a.loop=true;a.volume=0;}
-        return a;
-    }
-    void Layer(AudioSource src,float volume,float pitch=1)
-    {
-        if(!src)return;
-        src.volume=Mathf.MoveTowards(src.volume,volume,.09f);src.pitch=pitch;
-        if(src.volume>.005f&&!src.isPlaying)src.Play();
-        if(src.volume<=.005f&&src.isPlaying)src.Stop();
-    }
-    public void Horn(bool pressed)
-    {
-        if(!horn&&pressed)horn=Source("Horn");
-        if(!horn)return;
-        horn.volume=pressed?.59f:0;
-        if(pressed&&!horn.isPlaying)horn.Play();
-        if(!pressed&&horn.isPlaying)horn.Stop();
-    }
+    /// <summary>Built on first use; see DriveSound.</summary>
+    DriveSound Sound=>sound??=new DriveSound(car);
+    public void Play(string key,float volume=1)=>Sound.Play(key,volume);
+    public void Impact(float speed)=>Sound.Impact(speed);
+    public void Body(float speed)=>Sound.Body(speed);
+    public void Horn(bool pressed){if(pressed||sound!=null)Sound.Horn(pressed);}
 
     // ---------------------------------------------------------------- particles
     ParticleSystem Plume(string name,Vector3 p,int capacity=140)
@@ -107,7 +80,6 @@ public sealed class DriveEffects : MonoBehaviour
     void Init()
     {
         used=true;
-        motor=Source("Motor"+car.model);tires=Source("Pavement");air=Source("Air");skid=Source("Skid");exhaust=Source("Exhaust");
         fumes=Plume("Exhaust",exhaustAt,70);dust=Plume("Contact",Vector3.zero,220);
         sparks=Debris("Sparks",new Color(3,1.9f,.6f),.035f);shards=Debris("Glass shards",new Color(.75f,.9f,.92f,.8f),.045f);
         tracks=new TrailRenderer[car.wheels.Length];
@@ -284,14 +256,14 @@ public sealed class DriveEffects : MonoBehaviour
     {
         if(!car.active&&!used)return;
         if(!used)Init();
-        else if(!motor){Init();}
         if(!car.active)
         {
             foreach(var t in tracks)t.emitting=false;
             Rate(fumes,0);Rate(dust,0);Horn(false);
-            foreach(var s in new[]{motor,tires,air,skid,exhaust})if(s){s.volume=0;s.Stop();}
+            sound?.Silence();
             Lights();return;
         }
+        Sound.Tick(cockpit,Time.deltaTime);
         if(rearView)rearView.enabled=cockpit&&Time.frameCount%(LivingRegion.Quality==3?2:4)==0;
         float speed=Mathf.Clamp01(car.Kph/100),compression=0;
         for(int i=0;i<tracks.Length;i++)
@@ -307,23 +279,9 @@ public sealed class DriveEffects : MonoBehaviour
         updateAt=Time.time+.05f;
         Lights();
         var ground=car.Surface;
-        if(last!=ground)
-        {
-            last=ground;bool play=tires.isPlaying;
-            tires.clip=Sample(last==Road.Water?"Spray":last==Road.Asphalt||last==Road.Ice?"Pavement":"Gravel");if(play)tires.Play();
-        }
-        float rpm=Mathf.Clamp01(car.RPM/6300),load=car.Train.Load;
+        last=ground;
+        float load=car.Train.Load;
         bool run=car.engine&&car.Ignition>=1;
-        float misfire=run&&car.Health<30?1-.22f*Mathf.PerlinNoise(Time.time*9,0):1;
-        Layer(motor,run?.25f+.15f*rpm+.14f*load:0,(.53f+rpm*1.88f)*misfire);
-        Layer(exhaust,run?.05f+rpm*.07f+load*.10f:0,.74f+rpm);
-        // Overrun crackle when the throttle closes at high revs.
-        if(run&&lastLoad>.7f&&load<.1f&&rpm>.62f&&Time.time>popAt){Play("Exhaust",.5f);popAt=Time.time+1.1f;}
-        lastLoad=load;
-        Layer(air,speed*speed*.26f*(cockpit&&!car.Data.compact?.55f:1),.8f+speed*.5f);
-        bool hard=last==Road.Asphalt||last==Road.Rock;
-        Layer(skid,hard?Mathf.Clamp01((car.Skid-.24f)*1.6f)*.5f:0,.9f+speed*.25f);
-        Layer(tires,speed*(.13f+.10f*car.Wet+.02f*(int)last),.67f+speed*.54f+(int)last*.03f);
         Rate(fumes,run?3+load*22:0);
         var smokeMain=fumes.main;smokeMain.startColor=car.Health<30?new Color(.08f,.075f,.07f,.5f):new Color(.55f,.55f,.56f,car.Snow>.2f?.4f:.16f);
         bool wet=last==Road.Water||car.Wet>.45f&&last!=Road.Snow;

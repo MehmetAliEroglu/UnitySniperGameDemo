@@ -11,6 +11,8 @@ public struct KillInfo
     public bool isVip;
     /// <summary>Aynı merminin kaçıncı öldürmesi (2+ = delip geçerek çoklu öldürme).</summary>
     public int multiKill;
+    /// <summary>Oyuncu araçla çarptı: atış istatistikleri (mesafe, seri, silah ustalığı) sayılmaz.</summary>
+    public bool vehicle;
 }
 
 /// <summary>
