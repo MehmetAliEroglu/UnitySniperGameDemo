@@ -40,15 +40,19 @@ public sealed class DriveRig : MonoBehaviour
     Vector3 hoodRest,ignitionRest;
     Vector3[] gripAt;Quaternion[] gripTurn;
     TextMesh display;
-    MaterialPropertyBlock block;
     Renderer navScreen;
-    Texture2D mapImage;
-    float mapSize;
-    Transform arrow;
+    NavPanel screen;
 
     public void Prepare(DriveCar owner)
     {
-        car=owner;block=new MaterialPropertyBlock();
+        car=owner;
+        if(nav)navScreen=nav.GetComponentInChildren<Renderer>();
+        if(navScreen)
+        {
+            // The glass itself stays black: the material's own picture is a printed map that does not show this area.
+            var dark=new MaterialPropertyBlock();dark.SetColor("_BaseColor",Color.black);dark.SetColor("_EmissionColor",Color.black);
+            navScreen.SetPropertyBlock(dark);
+        }
         if(hood)hoodRest=hood.localPosition;
         if(ignition)ignitionRest=ignition.localPosition;
         foreach(var g in grips)if(g)g.gameObject.SetActive(false);
@@ -81,8 +85,8 @@ public sealed class DriveRig : MonoBehaviour
         foreach(var a in arms)if(a)a.gameObject.SetActive(state);
         if(state&&!display&&cluster)BuildDisplay();
         if(display)display.gameObject.SetActive(state);
+        if(!state&&screen)screen.gameObject.SetActive(false);
     }
-    public void Map(Texture2D image,float size){mapImage=image;mapSize=size;if(nav)navScreen=nav.GetComponentInChildren<Renderer>();}
 
     void BuildDisplay()
     {
@@ -239,37 +243,34 @@ public sealed class DriveRig : MonoBehaviour
                 (car.fuelOn&&car.Fuel<12?"  <color=#ffb030>YAKIT</color>":"")+(car.Health<35?"  <color=#ff4b38>MOTOR</color>":""):"<color=#68747c>OFF</color>";
             if(display.text!=text)display.text=text;
         }
-        if(!navScreen||!mapImage||mapSize<=0)return;
-        // Atlas rectangle of the screen is u 0..0.5, v 0.25..0.5: rescale it onto a window of the real map.
-        float window=Mathf.Clamp(260/mapSize,.05f,.6f);
-        var p=car.transform.position;
-        float u=p.x/mapSize+.5f,v=p.z/mapSize+.5f;
-        var st=new Vector4(window*2,window*2,u-window*.5f,v-window*.25f-window*.5f);
-        navScreen.GetPropertyBlock(block);
-        block.SetTexture("_BaseMap",mapImage);block.SetVector("_BaseMap_ST",st);
-        block.SetColor("_BaseColor",car.engine?Color.white:Color.black);
-        navScreen.SetPropertyBlock(block);
-        if(!arrow)arrow=BuildArrow();
-        arrow.localRotation=Quaternion.LookRotation(-navNormal,navUp)*Quaternion.Euler(0,0,-car.transform.eulerAngles.y);
-        if(arrow.gameObject.activeSelf!=car.engine)arrow.gameObject.SetActive(car.engine);
     }
     static readonly Vector3 navNormal=new Vector3(0,.2079f,-.9781f),navUp=new Vector3(0,.9781f,.2079f);
-    public Material arrowMaterial;
-    Mesh arrowMesh;
-    Transform BuildArrow()
+    /// <summary>The dashboard map. Only cars have a screen; it is drawn while the driver looks at it and the engine runs.</summary>
+    public void Navigate(DriveHud hud,Camera eye,Vector3 goal)
     {
-        var go=new GameObject("Position");go.transform.SetParent(nav,false);
-        go.transform.localPosition=navNormal*.0165f;
-        arrowMesh=new Mesh{name="Position"};
-        arrowMesh.vertices=new[]{new Vector3(0,.011f,0),new Vector3(.007f,-.008f,0),new Vector3(0,-.004f,0),new Vector3(-.007f,-.008f,0)};
-        arrowMesh.triangles=new[]{0,1,2,0,2,3,2,1,0,3,2,0};
-        go.AddComponent<MeshFilter>().sharedMesh=arrowMesh;go.AddComponent<MeshRenderer>().sharedMaterial=arrowMaterial;
-        return go.transform;
+        bool on=InCockpit&&car.engine&&navScreen;
+        if(on&&!screen)BuildScreen(hud);
+        if(screen&&screen.gameObject.activeSelf!=on)screen.gameObject.SetActive(on);
+        if(on)screen.Show(car.transform,eye,goal);
+    }
+    void BuildScreen(DriveHud hud)
+    {
+        // Size and place come from the glass itself, so every car gets a picture that fits its own screen.
+        var b=navScreen.localBounds;var m=nav.worldToLocalMatrix*navScreen.transform.localToWorldMatrix;
+        Vector3 x=m.MultiplyVector(Vector3.right*b.size.x),y=m.MultiplyVector(Vector3.up*b.size.y),z=m.MultiplyVector(Vector3.forward*b.size.z);
+        float width=Mathf.Abs(x.x)+Mathf.Abs(y.x)+Mathf.Abs(z.x),height=(Mathf.Abs(x.y)+Mathf.Abs(y.y)+Mathf.Abs(z.y))/navUp.y;
+        var go=new GameObject("Map",typeof(RectTransform));go.transform.SetParent(nav,false);
+        go.AddComponent<Canvas>().renderMode=RenderMode.WorldSpace;
+        var rt=(RectTransform)go.transform;
+        rt.localPosition=m.MultiplyPoint3x4(b.center)+navNormal*.0015f;
+        rt.localRotation=Quaternion.LookRotation(-navNormal,navUp);      // a canvas is read from its back side
+        const float units=880;
+        rt.localScale=Vector3.one*(width/units);rt.sizeDelta=new Vector2(units,units*height/width);
+        screen=hud.Screen(rt,76);
     }
     /// <summary>Crash damage: the bonnet springs open and no longer sits in its gap.</summary>
     public void Sag(float severity,float side)
     {
         if(hood){hood.localRotation=Quaternion.Euler(-26*Mathf.Clamp01(severity*1.4f-.35f),0,side*4*severity);hood.localPosition=hoodRest+new Vector3(side*.02f,.012f,-.025f)*severity;}
     }
-    void OnDestroy(){if(arrowMesh)Destroy(arrowMesh);}
 }

@@ -45,7 +45,22 @@ Son görsel turda oyun kodunda düzeltilenler:
 
 `Renders/Kapi_ve_Binis.mp4` bu iki düzeltmeden önce render edildi; son karesindeki kamera açısı oyundakinden biraz farklıdır.
 
+## 6 · Harita ekranları ve mini harita
+**Bulanıklık:** harita resminde arazi hücresi başına tek piksel vardı (7,8-15,6 m). Araç ekranı bunun yalnız 25×13 piksellik parçasını büyütüyordu. Ekranın malzemesi ayrıca karanlıktı ve üstünde sabit, sahte bir harita parlıyordu.
+
+- `Cartography` (saf C#) haritayı vektör gibi çizer: yol, kıyı, bina, orman, tarla, kayalık, eşyükselti. 2048×2048, mipmap'li, görev başına bir kez ve arka planda.
+- `NavMap` bu resmi tek kopya saklar. Sürüş haritası, gösterge ekranı, M haritası ve görev sonu haritası aynı resmi kullanır. 2 ve 4 km'lik haritalarda `NavSheet`, aracın çevresi için 0,625 m/piksel ek pafta çizer.
+- `NavPanel` iki araç ekranının ortak sınıfıdır. Gösterge ekranı ölçüsünü aracın kendi camından alır, araca özel kod yoktur. Yalnız araçtayken, gösterge ekranı ayrıca yalnız iç kamerada güncellenir.
+
+**Mini harita:** oyuncu işareti hiç yoktu. Ortadaki nokta, yukarıdan görünen silah modeliydi; dürbünde, araçta ve çatı altında bu yüzden kayboluyordu. Kamera oyuncuya bağlı olduğu için harita da dönüyordu.
+
+- `MiniMap` kuzeyi yukarıda tutar, `MapMarker` ok ve görüş konisini her simgenin üstünde çizer. Yaya: ikisi de bakış yönü. Araçta: ok aracın, koni kameranın yönü.
+- Araçtayken sahnedeki mini harita ve kamerası kapanır, yerini sürüş haritası alır.
+
+Denetim: `dotnet run -c Release --project Tools/Navigation/Navigation.csproj -- <klasör>`. Çizilen okun ucunu ve koniyi beş yönde ölçer; yolları, suyu ve binaları dünya verisiyle karşılaştırır; örnek resimler yazar.
+
 ## Unity'de test edilmedi
+- Gösterge ekranının camın üstüne oturması, mini haritanın dürbün, araç ve duraklatma geçişleri
 - Prefab kurulumu, gerçek PhysX sürüşü, ulaşılan hızlar ve devrilme davranışı
 - Sürücü pozunun koltuğa ve gidona oturması
 - Işıklar, aynalar, ses karışımı, oyun kolu ve kare hızı

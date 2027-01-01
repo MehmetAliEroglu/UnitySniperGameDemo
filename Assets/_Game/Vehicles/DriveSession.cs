@@ -13,6 +13,9 @@ public sealed class DriveSession : MonoBehaviour
 {
     public static DriveSession Current{get;private set;}
     public static bool Driving=>Current && Current.car;
+    /// <summary>The vehicle the player sits in, or null.</summary>
+    public static DriveCar Car=>Current?Current.car:null;
+    public static bool MapShown=>Driving&&Current.hud&&Current.hud.MapShown;
     public static bool Used=>Driving||Current && Current.usedFrame==Time.frameCount;
     public static int FuelSetting=>Mathf.Clamp(PlayerPrefs.GetInt("Drive.StartPercent",75),0,100);
     public static string FuelLabel=>FuelSetting==0?"YAKIT   /   KAPALI":"YAKIT   /   %"+FuelSetting;
@@ -135,7 +138,7 @@ public sealed class DriveSession : MonoBehaviour
         body.detectCollisions=false;body.isKinematic=true;
         entering=true;transition=0;lookYaw=lookPitch=orbit=0;doorShut=false;
         head=headSpeed=Vector3.zero;shake=0;lastVelocity=Vector3.zero;shot=0;
-        car.Occupy(true);car.handbrake=true;car.rig.Map(hud.Raster,w.cfg.Size);
+        car.Occupy(true);car.handbrake=true;
         car.rig.Door(true);if(!car.Data.compact)car.effects.Play("Door",.7f);
     }
     void Conceal(Transform root)
@@ -415,6 +418,7 @@ public sealed class DriveSession : MonoBehaviour
         cam.transform.SetPositionAndRotation(pos,rot);
         cam.nearClipPlane=first||moving?.045f:Mathf.Min(near,.15f);
         cam.fieldOfView=mode==3&&!moving?Mathf.Lerp(cam.fieldOfView,fov,1-Mathf.Exp(-dt*9)):Mathf.Lerp(cam.fieldOfView,fov,1-Mathf.Exp(-dt*6));
+        hud.Track(car,cam);
     }
     void OnDisable()
     {

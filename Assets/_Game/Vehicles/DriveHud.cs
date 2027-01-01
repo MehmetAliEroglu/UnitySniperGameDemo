@@ -6,11 +6,11 @@ using static FieldUI;
 
 public sealed class DriveHud : MonoBehaviour
 {
-    RectTransform panel,strip,map,where,target,fuel,health;
-    public Texture2D Raster=>raster;
-    RectTransform[] pins;
+    RectTransform panel,strip,fuel,health;
+    NavPanel map;
+    NavSheet sheet;
+    Vector3 goal;
     TextMeshProUGUI prompt,status,speed,detail,task;
-    Texture2D raster;
     DriveSession owner;
     Land w;
     float refresh;
@@ -30,46 +30,23 @@ public sealed class DriveHud : MonoBehaviour
         h.status=Label(plate,"",23,129,382,52,17,Color.white);
         Label(plate,"YAKIT",23,184,70,20,14,Mint,true);Box(plate,94,190,300,7,Border);h.fuel=Box(plate,94,190,300,7,Mint);
         Label(plate,"GÖVDE",23,206,70,20,14,Mint,true);Box(plate,94,212,300,7,Border);h.health=Box(plate,94,212,300,7,Mint);
-        h.map=Box(h.panel,0,0,220,220,Panel);
-        h.map.anchorMin=h.map.anchorMax=h.map.pivot=Vector2.zero;h.map.anchoredPosition=new Vector2(39,39);
-        h.raster=OperationMap.Raster(w);
-        var image=UIKit.Rect("Terrain",h.map).gameObject.AddComponent<RawImage>();
-        UIKit.Stretch(image.rectTransform);image.texture=h.raster;
-        h.pins=Pins(h.map,session,w);
-        h.where=Pin(h.map,Blue,15);h.target=Pin(h.map,Gold,12);
-        h.task=Label(h.map,"",0,-43,601,39,22,Gold,true);
+        h.sheet=NavSheet.For(w);h.goal=OperationTerrain.Point(w,w.goal);
+        var frame=Box(h.panel,0,0,326,238,Border);
+        frame.anchorMin=frame.anchorMax=frame.pivot=Vector2.zero;frame.anchoredPosition=new Vector2(39,39);
+        h.map=NavPanel.Create(Box(frame,3,3,320,232,Ink),session,w,h.sheet,340,30,false);
+        h.task=Label(frame,"",0,-43,601,39,22,Gold,true);
         h.panel.gameObject.SetActive(false);
         return h;
     }
-    static RectTransform Pin(Transform parent,Color c,float size)
+    /// <summary>The same display for the dashboard: one surface more, no second map.</summary>
+    public NavPanel Screen(RectTransform surface,float unit)=>NavPanel.Create(surface,owner,w,sheet,280,unit,true);
+    public bool MapShown=>panel.gameObject.activeSelf;
+    /// <summary>Every frame while driving, after the camera has its final pose.</summary>
+    public void Track(DriveCar v,Camera eye)
     {
-        var pin=Box(parent,0,0,size,size,c);
-        pin.pivot=Vector2.one*.5f;pin.localRotation=Quaternion.Euler(0,0,45);
-        return pin;
-    }
-    static void Set(RectTransform rt,Vector3 p,Land w)
-    {
-        rt.anchorMin=rt.anchorMax=new Vector2(p.x,p.z)/w.cfg.Size+Vector2.one*.5f;
-        rt.anchoredPosition=Vector2.zero;
-    }
-    public static RectTransform[] Pins(Transform parent,DriveSession owner,Land w,bool full=false)
-    {
-        var all=new RectTransform[owner.fleet.Count];
-        for(int j=0;j<all.Length;j++)
-        {
-            all[j]=Pin(parent,new Color(.26f,.92f,.99f),full?11:6);
-            if(full)Label(all[j],owner.fleet[j].Data.key,10,0,107,19,13,Color.white,true).rectTransform.localRotation=Quaternion.Euler(0,0,-45);
-        }
-        foreach(var p in owner.pumps)
-        {
-            var pin=Pin(parent,Mint,full?15:8);Set(pin,p,w);
-            if(full)Label(pin,"Servis",12,-3,99,23,15,Mint,true).rectTransform.localRotation=Quaternion.Euler(0,0,-45);
-        }
-        return all;
-    }
-    public static void Move(RectTransform[] pins,DriveSession owner,Land w)
-    {
-        for(int j=0;j<pins.Length;j++)if(owner.fleet[j])Set(pins[j],owner.fleet[j].transform.position,w);
+        sheet?.Follow(v.transform.position);
+        if(MapShown)map.Show(v.transform,eye,goal);
+        v.rig.Navigate(this,eye,goal);
     }
     public void Show(DriveCar v,DriveCar nearby,string notice,int kits,int cans,bool station)
     {
@@ -86,9 +63,8 @@ public sealed class DriveHud : MonoBehaviour
         strip.localScale=new Vector3(Mathf.Clamp01(v.RPM/6500),1,1);
         status.text=$"{(v.engine?"MOTOR AÇIK":"<color=#8c979d>MOTOR KAPALI · I</color>")}   {(v.headlights?"<color=#7fd8ff>FAR</color>":"")}   {(v.handbrake?"<color=#ff7a5c>EL FRENİ</color>":"")}\nKit {kits}   ·   Bidon {cans}{(v.fuelOn?"":"   ·   Yakıt kapalı")}";
         if(v.Upturned&&notice==null)prompt.text="U   /   Aracı düzelt";
-        Move(pins,owner,w);
-        var pos=v.transform.position;Set(where,pos,w);
-        Vector3 goal=OperationTerrain.Point(w,w.goal);
+        var pos=v.transform.position;
+        goal=OperationTerrain.Point(w,w.goal);
         if(MissionManager.Instance)foreach(var o in MissionManager.Instance.Objectives)
         {
             if(o.optional||o.State!=Objective.Status.Active||o.IsLocked)continue;
@@ -102,7 +78,6 @@ public sealed class DriveHud : MonoBehaviour
             else continue;
             break;
         }
-        Set(target,goal,w);
         task.text=$"HEDEF     /     {Vector3.Distance(goal,pos):0} m";
     }
     static readonly string[] Ground={"Asfalt","Toprak","Çimen","Kum","Çamur","Kar","Buz","Kaya","Su"};
@@ -110,5 +85,5 @@ public sealed class DriveHud : MonoBehaviour
     {
         if(bar.TryGetComponent(out Image image))image.color=warn?Red:normal;
     }
-    void OnDestroy(){if(raster)Destroy(raster);}
+    void OnDestroy()=>sheet?.Release();
 }

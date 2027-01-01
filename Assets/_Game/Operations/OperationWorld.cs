@@ -38,6 +38,7 @@ public static class OperationWorld
             if(terrain.TryGetComponent(out LivingRegion region) && region.enabled)region.StartClimate(player.playerCamera);
             else if(w.weather>=3 && w.weather<=5 && player.playerCamera)WeatherFX.Create((WeatherFX.Kind)(w.weather-2),player.playerCamera.transform);
         }
+        NavMap.Prepare(w);
         foreach(var map in Object.FindObjectsByType<FullMapController>(FindObjectsSortMode.None))
         {
             OperationMap.Attach(map,w,player);

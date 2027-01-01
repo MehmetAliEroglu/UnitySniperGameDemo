@@ -13,7 +13,6 @@ public sealed class TacticalPlot : MaskableGraphic, IScrollHandler, IDragHandler
     public bool showRoute=true,showGoals=true;
     Vector2 origin,pan;
     RectTransform ground;
-    Texture2D texture;
     void SyncGround()
     {
         if(!OperationSession.Active)return;
@@ -22,13 +21,11 @@ public sealed class TacticalPlot : MaskableGraphic, IScrollHandler, IDragHandler
         {
             var view=UIKit.Rect("Terrain",transform.parent).gameObject.AddComponent<RawImage>();
             ground=view.rectTransform;ground.SetAsFirstSibling();
-            texture=OperationMap.Raster(world);
-            view.texture=texture;view.color=new Color(1,1,1,.62f);view.raycastTarget=false;
+            view.texture=NavMap.Overview(world);view.color=new Color(1,1,1,.62f);view.raycastTarget=false;
         }
         ground.sizeDelta=Vector2.one*(world.cfg.Size*scale*zoom);
         ground.anchoredPosition=pan-origin*(scale*zoom);
     }
-    protected override void OnDestroy(){if(texture)Destroy(texture);base.OnDestroy();}
     float scale,zoom=1;
     static Vector2 Flat(Vector3 p)=>new Vector2(p.x,p.z);
     Vector2 Project(Vector3 p)=>(Flat(p)-origin)*(scale*zoom)+pan+rectTransform.rect.center;

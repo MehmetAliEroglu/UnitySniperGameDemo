@@ -134,7 +134,6 @@ public static class SetupVehicles
         shared["VehNeedle"].SetColor("_EmissionColor",new Color(1.4f,.16f,.05f));
         shared["Far glass"]=Flat("GlassFar",new Color(.035f,.045f,.05f),.93f,0,false);
         shared["Screen"]=Load("Screen","Unlit");
-        shared["Arrow"]=Load("Arrow","Unlit");shared["Arrow"].SetColor("_BaseColor",new Color(1,.55f,.12f));
     }
     static Material Atlas(string key,string part)
     {
@@ -285,7 +284,6 @@ public static class SetupVehicles
             g.nav=r.Get("Nav");g.cluster=r.Get("Cluster");
             if(g.cluster){g.clusterAxis=(r.At("Cluster_Axis")-r.At("Cluster")).normalized;g.clusterUp=(r.At("Cluster_Up")-r.At("Cluster")).normalized;}
             g.dialSpeed=new[]{180,200,180,120,200}[idx];g.dialRpm=new[]{7000,7000,7000,9000,11000}[idx];
-            g.arrowMaterial=shared["Arrow"];
             g.wheelRest=labels.Select(a=>r.At("Wheel"+a)).ToArray();
             var struts=new List<DriveRig.Link>();var links=new List<DriveRig.Link>();
             for(int j=0;j<labels.Length;j++)
