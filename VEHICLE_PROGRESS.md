@@ -79,6 +79,15 @@ Bütün eşikler tek dosyada: `Vehicles/Core/DriveTuning.cs` (`View`, `Steering`
 
 Denetim: `dotnet run -c Release --project Tools/Driving`.
 
+## 8 · Kendi dünyalarında araç
+Araç sistemi artık prosedürel haritanın verisine doğrudan bağlı değil. Zemini `DriveField` verir: `OperationField` eski haritalar (davranış aynı), `KitField` Dünya Kurucu dünyaları.
+
+- `KitCar` ve `KitSupply` düzenlerken önizleme gösterir, oyun başlayınca `KitPlay` onları `DriveSession` ile gerçek araca çevirir.
+- `Kit.Core/Deck.Under` tekerin altını bulur (kaplama, toprak, çakıl, ahşap, su). Köprünün üstü asfalt, altı sudur.
+- `Kit.Core/Chart` dünyayı araç ekranı için harita olarak çizer, ayrı iş parçacığında.
+
+Denetim: `dotnet run -c Release --project Tools/WorldKit`; harita resmi için sonuna `-- <dosya> harita`.
+
 ## Unity'de test edilmedi
 - Kamera hissi, askerin sendelemesi, ragdoll savrulması, tekerleklerin ceset üstünden geçmesi, seslerin kulakla dengesi
 - Gösterge ekranının camın üstüne oturması, mini haritanın dürbün, araç ve duraklatma geçişleri

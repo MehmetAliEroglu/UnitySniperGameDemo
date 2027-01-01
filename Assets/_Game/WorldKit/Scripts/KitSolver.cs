@@ -32,6 +32,12 @@ public static class KitSolver
         // A bridge far above is a roof, not the ground: what was put below it stays there.
         y=Deck.Stand(Land.relief,deck,q.x,q.z,q.y+2,out var n)+Land.Origin.y;normal=KitGen.V(n);return true;
     }
+    /// What a tyre that touches the ground here rolls on.
+    public static Sole Sole(Vector3 p)
+    {
+        if(!Land||Land.relief==null)return Kit.Sole.Soil;
+        var q=p-Land.Origin;return Deck.Under(Land.relief,deck,q.x,q.y,q.z);
+    }
     public static float Height(Vector3 p)=>Ground(p,out float y,out _)?y:p.y;
     /// The soil itself, without roads and bridges: lines are measured from it.
     public static float Soil(Vector3 p)
@@ -82,6 +88,8 @@ public static class KitSolver
         foreach(var g in All<KitGrove>(land))g.Show(land);
         foreach(var s in All<KitSoldier>(land))s.Settle();
         foreach(var m in All<KitMark>(land))m.Settle();
+        foreach(var c in All<KitCar>(land))c.Settle();
+        foreach(var c in All<KitSupply>(land))c.Settle();
         Loose.Clear();Milliseconds=(float)clock.Elapsed.TotalMilliseconds;
         Solved?.Invoke();return true;
     }

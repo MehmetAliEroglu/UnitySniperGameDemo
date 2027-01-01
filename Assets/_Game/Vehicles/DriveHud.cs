@@ -12,13 +12,13 @@ public sealed class DriveHud : MonoBehaviour
     Vector3 goal;
     TextMeshProUGUI prompt,status,speed,detail,task;
     DriveSession owner;
-    Land w;
+    DriveField field;
     float refresh;
-    public static DriveHud Create(DriveSession session,Land w)
+    public static DriveHud Create(DriveSession session,DriveField field)
     {
         var root=new GameObject("Navigation",typeof(RectTransform));
         UIKit.CreateCanvas(root,52);
-        var h=root.AddComponent<DriveHud>();h.owner=session;h.w=w;
+        var h=root.AddComponent<DriveHud>();h.owner=session;h.field=field;
         h.prompt=Label(root.transform,"",0,0,852,44,22,Gold,true,TextAlignmentOptions.Center);
         var p=h.prompt.rectTransform;p.pivot=p.anchorMax=p.anchorMin=new Vector2(.5f,0);p.anchoredPosition=new Vector2(0,79);
         h.panel=UIKit.Rect("Drive",root.transform);UIKit.Stretch(h.panel);
@@ -30,16 +30,16 @@ public sealed class DriveHud : MonoBehaviour
         h.status=Label(plate,"",23,129,382,52,17,Color.white);
         Label(plate,"YAKIT",23,184,70,20,14,Mint,true);Box(plate,94,190,300,7,Border);h.fuel=Box(plate,94,190,300,7,Mint);
         Label(plate,"GÖVDE",23,206,70,20,14,Mint,true);Box(plate,94,212,300,7,Border);h.health=Box(plate,94,212,300,7,Mint);
-        h.sheet=NavSheet.For(w);h.goal=OperationTerrain.Point(w,w.goal);
+        h.sheet=field.Sheet();h.goal=field.Goal;
         var frame=Box(h.panel,0,0,326,238,Border);
         frame.anchorMin=frame.anchorMax=frame.pivot=Vector2.zero;frame.anchoredPosition=new Vector2(39,39);
-        h.map=NavPanel.Create(Box(frame,3,3,320,232,Ink),session,w,h.sheet,340,30,false);
+        h.map=NavPanel.Create(Box(frame,3,3,320,232,Ink),session,field,h.sheet,340,30,false);
         h.task=Label(frame,"",0,-43,601,39,22,Gold,true);
         h.panel.gameObject.SetActive(false);
         return h;
     }
     /// <summary>The same display for the dashboard: one surface more, no second map.</summary>
-    public NavPanel Screen(RectTransform surface,float unit)=>NavPanel.Create(surface,owner,w,sheet,280,unit,true);
+    public NavPanel Screen(RectTransform surface,float unit)=>NavPanel.Create(surface,owner,field,sheet,280,unit,true);
     public bool MapShown=>panel.gameObject.activeSelf;
     /// <summary>Every frame while driving, after the camera has its final pose.</summary>
     public void Track(DriveCar v,Camera eye)
@@ -64,12 +64,12 @@ public sealed class DriveHud : MonoBehaviour
         status.text=$"{(v.engine?"MOTOR AÇIK":"<color=#8c979d>MOTOR KAPALI · I</color>")}   {(v.headlights?"<color=#7fd8ff>FAR</color>":"")}   {(v.handbrake?"<color=#ff7a5c>EL FRENİ</color>":"")}\nKit {kits}   ·   Bidon {cans}{(v.fuelOn?"":"   ·   Yakıt kapalı")}";
         if(v.Upturned&&notice==null)prompt.text="U   /   Aracı düzelt";
         var pos=v.transform.position;
-        goal=OperationTerrain.Point(w,w.goal);
+        goal=field.Goal;
         if(MissionManager.Instance)foreach(var o in MissionManager.Instance.Objectives)
         {
             if(o.optional||o.State!=Objective.Status.Active||o.IsLocked)continue;
             if(o is OperationObjective op)goal=op.DriveTarget;
-            else if(o is ReachZoneObjective)goal=OperationTerrain.Point(w,w.exit);
+            else if(o is ReachZoneObjective)goal=field.Exit;
             else if(o is EliminateTargetsObjective kills)
             {
                 float d=float.MaxValue;

@@ -47,9 +47,9 @@ public sealed class DriveCar : MonoBehaviour, IDamageable, IImpactReceiver
     public Road Surface{get;private set;}
     public bool Grounded{get;private set;}
     public bool Upturned=>transform.up.y<.42f&&Kph<6;
-    public float Wet=>climate?climate.wet:0;
-    public float Snow=>climate?climate.snow:0;
-    public float Rain=>climate?climate.Rain:0;
+    public float Wet=>field!=null?field.Wet:0;
+    public float Snow=>field!=null?field.Snow:0;
+    public float Rain=>field!=null?field.Rain:0;
     public bool Far{get;private set;}
     [NonSerialized] public bool engine,headlights,handbrake,active,braking;
     [NonSerialized] public float throttle,turn;
@@ -61,13 +61,13 @@ public sealed class DriveCar : MonoBehaviour, IDamageable, IImpactReceiver
     const float StartTime=.85f;
     Powertrain train;
     float ignition,impactCooldown,parked,steerInput;
-    LivingClimate climate;
-    Land land;
+    DriveField field;
     DriveImpact people;
 
-    public void Place(Land world,LivingClimate weather,int percent)
+    /// <param name="percent">Fuel; 0 or less means that this vehicle never runs dry.</param>
+    public void Place(DriveField ground,int percent,float health=100)
     {
-        land=world;climate=weather;
+        field=ground;Health=Mathf.Clamp(health,0,100);
         fuelOn=percent>0;Fuel=fuelOn?percent:100;
         body.centerOfMass=centreOfMass;
         body.maxAngularVelocity=5.5f;
@@ -75,7 +75,7 @@ public sealed class DriveCar : MonoBehaviour, IDamageable, IImpactReceiver
         body.interpolation=RigidbodyInterpolation.Interpolate;
         people=new DriveImpact(this);
         foreach(var a in wheels){a.wheel.ConfigureVehicleSubsteps(8,12,5);a.wheel.brakeTorque=Data.mass*4;}
-        effects.Prepare(this);rig.Prepare(this);
+        effects.Prepare(this);rig.Prepare(this);if(Health<100)effects.Condition();
     }
     /// <summary>Distant untouched vehicles cost nothing: no wheel raycasts and no rigidbody solve.</summary>
     public void SetFar(bool far)
@@ -147,7 +147,7 @@ public sealed class DriveCar : MonoBehaviour, IDamageable, IImpactReceiver
             a.contact=a.wheel.GetGroundHit(out a.hit);
             wheelSpeed+=Mathf.Abs(a.wheel.rpm)/wheels.Length;
             Vector3 q=a.contact?a.hit.point:a.wheel.transform.position;
-            a.road=Spec.Ground(land,q.x,q.z,Wet,Snow);
+            a.road=field!=null?field.Ground(q,Wet,Snow):Road.Asphalt;
             if(!a.contact){a.compression=Mathf.MoveTowards(a.compression,0,dt*6);continue;}
             grounded++;normal+=a.hit.normal;
             a.compression=1-Mathf.Clamp01((-a.wheel.transform.InverseTransformPoint(a.hit.point).y-a.wheel.radius)/spec.travel);

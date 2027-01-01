@@ -39,6 +39,15 @@ public static class KitGen
         var go=new GameObject("~"+name){hideFlags=Flags};go.transform.SetParent(host,false);return go.transform;
     }
     public static void Mark(GameObject go){foreach(var t in go.GetComponentsInChildren<Transform>(true))t.gameObject.hideFlags=Flags;}
+    /// The look of a game prefab while the world is being built: nothing on it runs, shines or sounds.
+    public static GameObject Preview(GameObject prefab,Transform host,string name)
+    {
+        var go=Object.Instantiate(prefab,host,false);go.name="~"+name;go.transform.localPosition=Vector3.zero;go.transform.localRotation=Quaternion.identity;
+        foreach(var b in go.GetComponentsInChildren<Behaviour>(true))if(b is MonoBehaviour||b is Light||b is Camera||b is AudioSource)b.enabled=false;
+        foreach(var c in go.GetComponentsInChildren<Collider>(true))c.enabled=false;
+        foreach(var r in go.GetComponentsInChildren<Rigidbody>(true))r.isKinematic=true;
+        Mark(go);return go;
+    }
     public static Vector3 V(System.Numerics.Vector3 p)=>new Vector3(p.X,p.Y,p.Z);
     public static Mesh ToMesh(Shape s,string name)
     {

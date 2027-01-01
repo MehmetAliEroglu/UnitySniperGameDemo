@@ -56,6 +56,9 @@ public static class KitNew
         if(starts==0)yield return "Oyuncu başlangıcı yok (Parçalar > İşaretler).";
         if(starts>1)yield return "Birden fazla oyuncu başlangıcı var, yalnızca biri kullanılır.";
         if(men.Length==0&&w.hepsiniTemizle)yield return "Hiç asker yok: görev hemen biter ya da yalnız kaçış kalır.";
+        var cars=Object.FindObjectsByType<KitCar>(FindObjectsSortMode.None);
+        if(cars.Any(c=>!DriveSession.Model((int)c.tur)))yield return "Sürülebilir araçlar henüz hazırlanmamış: Tools > Sniper Game > Setup Vehicles. Hazırlanana kadar tel kutu olarak görünür ve oyunda çıkmazlar.";
+        if(cars.Length>12)yield return cars.Length+" sürülebilir araç var. 12'den fazlası oyunu yavaşlatabilir.";
         if(men.Length>60)yield return men.Length+" asker var. 60'tan sonrası oyunu yavaşlatabilir.";
         if(w.kacis&&marks.All(m=>m.tur!=KitMark.Kind.Kacis))yield return "Kaçış noktası yok; görev kaçış istemez.";
         if(w.komutaniVur&&men.Length>0&&men.All(m=>m.rol!=KitSoldier.Role.Komutan))yield return "Komutan rolünde asker yok; komutan hedefi eklenmez.";

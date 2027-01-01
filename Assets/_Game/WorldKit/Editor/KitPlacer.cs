@@ -68,10 +68,12 @@ public static class KitPlacer
     {
         if(!Held||line||Event.current.type!=EventType.Repaint||!onLand)return;
         var turn=Matrix4x4.TRS(spot,Quaternion.Euler(0,yaw,0),Held.transform.localScale)*Held.transform.worldToLocalMatrix;
-        foreach(var f in Held.GetComponentsInChildren<MeshFilter>())
+        var face=KitWorkshop.Face(Held);bool own=face==Held;if(!own)turn=Matrix4x4.TRS(spot,Quaternion.Euler(0,yaw,0),Vector3.one)*face.transform.worldToLocalMatrix;
+        foreach(var f in face.GetComponentsInChildren<MeshFilter>())
         {
-            if(f.name!="L0"||!f.sharedMesh||!f.TryGetComponent<MeshRenderer>(out var r))continue;
-            Graphics.DrawMesh(f.sharedMesh,turn*f.transform.localToWorldMatrix,r.sharedMaterial,0,view.camera);
+            if(!(own?f.name=="L0":f.name.EndsWith("_LOD0"))||!f.sharedMesh||!f.TryGetComponent<MeshRenderer>(out var r))continue;
+            var skins=r.sharedMaterials;
+            for(int i=0;i<Mathf.Min(skins.Length,f.sharedMesh.subMeshCount);i++)if(skins[i])Graphics.DrawMesh(f.sharedMesh,turn*f.transform.localToWorldMatrix,skins[i],0,view.camera,i);
         }
     }
     static void Gui(SceneView view)

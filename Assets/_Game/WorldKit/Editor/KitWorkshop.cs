@@ -11,7 +11,7 @@ using Object=UnityEngine.Object;
 /// <summary>Modellerden ve hazır sahnelerden sürükle-bırak parçaları üretir: Assets/_Game/WorldKit/Prefabs.</summary>
 public static class KitWorkshop
 {
-    const int Revision=1;                         // raise when a prefab changes: the pool rebuilds itself
+    const int Revision=2;                         // raise when a prefab changes: the pool rebuilds itself
     public const string Home="Assets/_Game/WorldKit/",Stock=Home+"Prefabs/",Look=Home+"Resources/Kit/Look/";
     const string Stamp=Stock+"surum.txt";
     public static readonly string[] Folders={"Yol ve hat","Arazi şekilleri","Binalar","Cephe","Nişancı yuvaları","Araçlar","Eşya ve tabela","Doğa","Askerler","İşaretler","Hazır sahneler"};
@@ -348,7 +348,24 @@ public static class KitWorkshop
             var kind=k;string title=KitMark.Title(k);jobs.Add((title,()=>{var go=new GameObject(title);go.AddComponent<KitMark>().tur=kind;Save("Mark:"+kind,Folders[9],title,go);}));
         }
         void Fire(string title,bool flame,float size,float dark)=>jobs.Add((title,()=>{var go=new GameObject(title);go.AddComponent<KitPiece>();var f=go.AddComponent<KitFire>();f.alev=flame;f.boyut=size;f.karalik=dark;Save("Fire:"+title,Folders[9],title,go);}));
+        foreach(KitCar.Model m in Enum.GetValues(typeof(KitCar.Model)))
+        {
+            var kind=m;string title=Drivable(m);jobs.Add((title,()=>{var go=new GameObject(title);go.AddComponent<KitCar>().tur=kind;Save("Car:"+kind,Folders[5],title,go);}));
+        }
+        foreach(KitSupply.Kind k in Enum.GetValues(typeof(KitSupply.Kind)))
+        {
+            var kind=k;string title=KitSupply.Title(k);jobs.Add((title,()=>{var go=new GameObject(title);go.AddComponent<KitSupply>().tur=kind;Save("Supply:"+kind,Folders[5],title,go);}));
+        }
         Fire("Ateş",true,.7f,.2f);Fire("Yangın",true,1.7f,.95f);Fire("Duman",false,1.2f,.7f);
+    }
+
+    static string Drivable(KitCar.Model m)=>"Sürülebilir "+m;
+    /// What a piece looks like. Vehicles are only linked by name, because their prefabs are built on this machine.
+    public static GameObject Face(GameObject piece)
+    {
+        if(piece.TryGetComponent(out KitCar c)){var car=DriveSession.Model((int)c.tur);return car?car.gameObject:piece;}
+        if(piece.TryGetComponent(out KitSupply s)){var item=KitSupply.Model(s.tur);return item?item:piece;}
+        return piece;
     }
 
     // ------------------------------------------------------------------ scenes
@@ -361,6 +378,8 @@ public static class KitWorkshop
         foreach(LineKind k in Enum.GetValues(typeof(LineKind)))paths["Line:"+k]=Stock+Folders[0]+"/"+KitLine.Title(k)+".prefab";
         foreach(KitGrove.Kind k in Enum.GetValues(typeof(KitGrove.Kind)))paths["Grove:"+k]=Stock+Folders[7]+"/"+KitGrove.Title(k)+" (alan).prefab";
         foreach(KitMark.Kind k in Enum.GetValues(typeof(KitMark.Kind)))paths["Mark:"+k]=Stock+Folders[9]+"/"+KitMark.Title(k)+".prefab";
+        foreach(KitCar.Model k in Enum.GetValues(typeof(KitCar.Model)))paths["Car:"+k]=Stock+Folders[5]+"/"+Drivable(k)+".prefab";
+        foreach(KitSupply.Kind k in Enum.GetValues(typeof(KitSupply.Kind)))paths["Supply:"+k]=Stock+Folders[5]+"/"+KitSupply.Title(k)+".prefab";
         foreach(Form k in Enum.GetValues(typeof(Form)))paths["Form:"+k]=Stock+Folders[1]+"/"+(k==Form.Basin?"Çanak (göl yatağı)":k==Form.Crater?"Top çukuru":k==Form.Plain?"Ova (düzlük)":KitForm.Title(k))+".prefab";
         foreach(KitSoldier.Job j in Enum.GetValues(typeof(KitSoldier.Job)))paths["Man:"+j]=Stock+Folders[8]+"/"+KitSoldier.Title(j)+".prefab";
         foreach(string t in new[]{"Nöbetçi","Devriye","Keskin nişancı","Komutan"})paths["Man+"+t]=Stock+Folders[8]+"/"+t+".prefab";
@@ -396,6 +415,9 @@ public static class KitWorkshop
         {
             var q=Spawn<KitFire>(f.flame?f.size>1?"Fire:Yangın":"Fire:Ateş":"Fire:Duman",host,f.x,f.z,0);q.alev=f.flame;q.boyut=f.size;q.karalik=f.dark;q.GetComponent<KitPiece>().yukseklik=f.lift;
         }
+        host=Group("Sürülebilir araçlar",s.cars.Count+s.pumps.Count);
+        foreach(var c in s.cars)Spawn<KitCar>("Car:"+(KitCar.Model)c.model,host,c.x,c.z,c.yaw);
+        foreach(var p in s.pumps)Spawn<KitSupply>("Supply:"+KitSupply.Kind.Istasyon,host,p.X,p.Y,p.Z);
         host=Group("Askerler",s.men.Count);
         foreach(var m in s.men)
         {
@@ -420,7 +442,7 @@ public static class KitWorkshop
         {
             KitSolver.Suspended=false;
             // Wakes the components, which then draw themselves again.
-            foreach(var b in group.GetComponentsInChildren<MonoBehaviour>())if(b is KitLine||b is KitGrove||b is KitSoldier||b is KitPiece){b.enabled=false;b.enabled=true;}
+            foreach(var b in group.GetComponentsInChildren<MonoBehaviour>())if(b is KitLine||b is KitGrove||b is KitSoldier||b is KitPiece||b is KitCar||b is KitSupply){b.enabled=false;b.enabled=true;}
             KitSolver.Touch();
         }
     }

@@ -11,12 +11,15 @@ namespace Kit
         public struct Prop { public string key; public float x, z, yaw, lift, size; public bool tilt; }
         public struct Man { public string role, job; public float x, z, yaw, lift; public bool heavy, prone; public float[] route; }   // route: x, z pairs in scene space
         public struct Fire { public float x, z, lift, size, dark; public bool flame; }
+        public struct Car { public int model; public float x, z, yaw; }               // drivable: Ranger, Titan, Nomad, Vortex, Falcon
         public struct Wood { public string kind; public float x, z, a, b, dense, yaw; public int seed; }
         public sealed class Way { public LineKind kind; public List<Vector2> p = new List<Vector2>(); public bool own; public bool closed; }
         public string title, note;
         public readonly List<Prop> props = new List<Prop>();
         public readonly List<Man> men = new List<Man>();
         public readonly List<Fire> fires = new List<Fire>();
+        public readonly List<Car> cars = new List<Car>();
+        public readonly List<Vector3> pumps = new List<Vector3>();        // x, z, yaw of a fuel and repair point
         public readonly List<Wood> woods = new List<Wood>();
         public readonly List<Way> ways = new List<Way>();
         public readonly List<Landform> forms = new List<Landform>();
@@ -27,6 +30,7 @@ namespace Kit
         public Scene Put(string key, float x, float z, float yaw = 0, float lift = 0, bool tilt = false, float size = 1) { props.Add(new Prop { key = key, x = x, z = z, yaw = yaw, lift = lift, tilt = tilt, size = size }); return this; }
         public Scene Post(string role, float x, float z, float yaw, string job = null, float lift = 0, bool heavy = false, bool prone = false, params float[] route)
         { men.Add(new Man { role = role, job = job, x = x, z = z, yaw = yaw, lift = lift, heavy = heavy, prone = prone, route = route }); return this; }
+        public Scene Park(int model, float x, float z, float yaw) { cars.Add(new Car { model = model, x = x, z = z, yaw = yaw }); return this; }
         public Scene Work(string job, float x, float z, float yaw) => Post("Gorevli", x, z, yaw, job);
         public Scene Draw(LineKind kind, params float[] xz) => Draw(kind, false, xz);
         /// own: belongs to the scene only while it stands alone; a world that has its own road leaves it out.
@@ -52,6 +56,8 @@ namespace Kit
                 men.Add(m);
             }
             foreach (var q in o.fires) { var f = q; var v = At(f.x, f.z); f.x = v.X; f.z = v.Y; fires.Add(f); }
+            foreach (var q in o.cars) { var c = q; var v = At(c.x, c.z); c.x = v.X; c.z = v.Y; c.yaw += yaw; cars.Add(c); }
+            foreach (var q in o.pumps) { var v = At(q.X, q.Y); pumps.Add(new Vector3(v.X, v.Y, q.Z+yaw)); }
             foreach (var q in o.woods) { var w = q; var v = At(w.x, w.z); w.x = v.X; w.z = v.Y; w.yaw += yaw; woods.Add(w); }
             foreach (var q in o.forms) { var f = q; var v = At(f.x, f.z); f.x = v.X; f.z = v.Y; f.yaw += yaw; forms.Add(f); }
             foreach (var q in o.ways) { if (q.own && !roads) continue; var w = new Way { kind = q.kind, own = q.own, closed = q.closed }; foreach (var p in q.p) w.p.Add(At(p.X, p.Y)); ways.Add(w); }
@@ -173,6 +179,7 @@ namespace Kit
             s.Put("NestTower", 255, -250, 300).Post("Nisanci", 255, -250, 300, lift: 6.02f).Put("NestHide", -165, -182, 28, tilt: true);
             s.Grow("Karisik", -195, -235, 45, 28, .9f, 2).Grow("Karisik", -110, -130, 34, 30, .9f, 3).Grow("Yaprakli", -60, -230, 46, 36, 1, 4).Grow("IgneYaprakli", -310, 190, 50, 50, .9f, 5).Grow("IgneYaprakli", 90, 260, 50, 45, 1, 6)
                 .Grow("Karisik", 205, 90, 28, 46, .9f, 7).Grow("IgneYaprakli", 290, 130, 36, 60, .8f, 8).Grow("Yaprakli", 180, -250, 34, 60, .9f, 9).Grow("Kayalik", -230, 190, 50, 34, .8f, 10).Grow("Calilik", -50, 60, 50, 30, .6f, 11).Grow("Karisik", -350, -110, 34, 60, .9f, 12);
+            s.Park(4, -168, -194, 100).Park(0, -132, -304.5f, 285).Park(1, 6.5f, -226, 0).Park(2, -288, -22, 90).Park(3, 262, -222, 180); s.pumps.Add(new Vector3(-140, -306, 105));
             s.start = new Vector3(-165, -184, 29); s.exit = new Vector3(-262, -205, 6);
             return s;
         }

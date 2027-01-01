@@ -74,7 +74,7 @@ public sealed class KitWindow : EditorWindow
             var area=new Rect(box.x+3,box.y+3,size-6,size-6);
             if(!pictures.TryGetValue(path,out var pic)||!pic)
             {
-                bool seen=prefab.GetComponentInChildren<MeshRenderer>();pic=seen?AssetPreview.GetAssetPreview(prefab):null;if(pic)pictures[path]=pic;else if(seen&&AssetPreview.IsLoadingAssetPreviews())Repaint();
+                var face=KitWorkshop.Face(prefab);bool seen=face.GetComponentInChildren<MeshRenderer>();pic=seen?AssetPreview.GetAssetPreview(face):null;if(pic)pictures[path]=pic;else if(seen&&AssetPreview.IsLoadingAssetPreviews())Repaint();
             }
             if(pic)GUI.DrawTexture(area,pic,ScaleMode.ScaleToFit);else Sketch(area,prefab);
             GUI.Label(new Rect(box.x,box.yMax-31,box.width,30),title,new GUIStyle(EditorStyles.miniLabel){alignment=TextAnchor.MiddleCenter,wordWrap=true});

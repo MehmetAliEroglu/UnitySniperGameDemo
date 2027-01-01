@@ -76,6 +76,15 @@ static class Stages
                     at = to;
                 }
             }
+            // Drivable cars: level, clear of everything, and able to leave.
+            foreach (var c in s.cars)
+            {
+                float y = Deck.Stand(r, deck, c.x, c.z, 999, out var up); var b = new Box { key = "araç", c = new Vector2(c.x, c.z), h = c.model > 2 ? new Vector2(.7f, 1.25f) : new Vector2(1.25f, 2.7f), yaw = c.yaw, y0 = y+.25f, y1 = y+1.9f };
+                Check(up.Y > .94f, $"{n}|sürülebilir araç eğimde {c.model} ({c.x:F1},{c.z:F1}) {up.Y:F3}"); foreach (var o in all) Check(Depth(b, o) < -.05f, $"{n}|sürülebilir araç {c.model} ({c.x:F1},{c.z:F1}) {o.key} içinde");
+                foreach (var m in s.men) Check(Gap(b, new Vector2(m.x, m.z)) > .3f || m.lift > 0, $"{n}|sürülebilir araç askerin üstünde"); foreach (var o in s.cars) Check(o.Equals(c) || Vector2.Distance(new Vector2(o.x, o.z), b.c) > 6, $"{n}|araçlar üst üste");
+                float road = net.lines.Where(l => l.style.family == Family.Road).Min(l => { l.curve.Nearest(b.c, out float d, out _); return d-l.half; }); Check(road < 14, $"{n}|araç yola uzak {c.model} {road:F0} m");
+            }
+            foreach (var p in s.pumps) { Deck.Stand(r, deck, p.X, p.Y, 999, out var up); Check(up.Y > .94f && all.All(o => Gap(o, new Vector2(p.X, p.Y)) > .8f), $"{n}|servis noktası ({p.X:F0},{p.Y:F0}) {up.Y:F2}"); }
             if (s.playable) foreach (var p in new[]{s.start, s.exit}) { Deck.Stand(r, deck, p.X, p.Y, 999, out var up); Check(up.Y > .9f, $"{n}|başlangıç/kaçış eğimi {up.Y:F2}"); }
         }
         // Soldiers in a trench look over the parapet when they stand, and hide when they crouch.
@@ -100,12 +109,46 @@ static class Stages
             Check(!back, "bodrum|ters yüz"); Check(MathF.Abs(120*120-area-7.2f*6.4f) < .2f, $"bodrum|açıklık {120*120-area:F2} m²"); Check(v.Count == no.Count && v.Count == c.Count, "bodrum|dizi boyu");
             int a = r.Marks(0, 0, r.n, r.n); r.pads[0] = new Pad { x = 4.3f, z = -7.1f, yaw = yaw, w = 8, d = 7.6f, cellar = true }; Check(a != r.Marks(0, 0, r.n, r.n), "bodrum|değişiklik fark edilmedi");
         }
+        Roads();
         // Deck: a bridge is stood on from above and passed below.
         {
             var r = new Relief(200, 100) { swell = 0 }; r.Raise(); var road = new LineSpec { kind = LineKind.Asphalt }; foreach (var p in new[]{(-80f, 0f, false), (-20f, 6f, true), (20f, 6f, false), (80f, 0f, false)}) { road.points.Add(new Vector3(p.Item1, p.Item2, 0)); road.bridge.Add(p.Item3); }
             var net = new Network(r, new[]{road}); net.Solve(); var deck = new Deck(net); float over = Deck.Stand(r, deck, 0, 0, 999, out _), under = Deck.Stand(r, deck, 0, 0, 2, out _);
             Check(over > 5 && under < .1f, $"köprü|üst {over:F2} alt {under:F2}"); Check(MathF.Abs(Deck.Stand(r, deck, 0, 60, 999, out _)) < .01f, "köprü|uzak zemin");
         }
+    }
+    /// What wheels feel: no step along or across a road, through junctions and over bridges, and the right kind of ground below the tyre.
+    static void Roads()
+    {
+        var s = Scene.World(); var (r, net, deck) = Build(s, 800); int wet = 0, samples = 0; float worst = 0; string where = "";
+        foreach (var l in net.lines)
+        {
+            if (l.style.family == Family.River) for (float q = 20; q < l.curve.Length-20; q += 10)
+            {
+                var p = l.curve.At(q, out _); bool over = deck.Top(p.X, p.Y, 999, out _, out _); float bed = r.Height(p.X, p.Y); Check(deck.Water(p.X, p.Y, out float pool) && pool > bed, $"zemin|nehir yüzeyi yok {p}"); wet++;
+                Check(Deck.Under(r, deck, p.X, bed, p.Y) == Sole.Water, $"zemin|nehir yatağı su değil {p} {Deck.Under(r, deck, p.X, bed, p.Y)}"); if (over) { deck.Top(p.X, p.Y, 999, out float y, out _); Check(Deck.Under(r, deck, p.X, y, p.Y) != Sole.Water, $"zemin|köprü üstü su {p}"); }
+            }
+            if (l.style.family != Family.Road || l.spec.kind == LineKind.Path) continue;
+            foreach (float side in new[]{-.8f, 0, .8f})
+            {
+                float last = float.NaN, before = 0;
+                for (float q = 1; q < l.curve.Length-1; q += .25f)
+                {
+                    var p = l.curve.At(q, out var dir); p += Maths.Right(dir)*side; float y = Deck.Stand(r, deck, p.X, p.Y, l.Y(q)+1, out _); var sole = Deck.Under(r, deck, p.X, y, p.Y); samples++;
+                    Check(l.spec.kind == LineKind.Dirt ? sole != Sole.Soil && sole != Sole.Water : sole == Sole.Paved || net.joints.Any(j => Vector3.Distance(j.p, new Vector3(p.X, j.p.Y, p.Y)) < 20), $"zemin|{l.spec.kind} üstünde {sole} ({p.X:F1},{p.Y:F1})");
+                    if (!float.IsNaN(last)) { float jolt = MathF.Abs(y-last-before); if (jolt > worst) { worst = jolt; where = $"{l.spec.kind} ({p.X:F1},{p.Y:F1})"; } before = y-last; }
+                    last = y;
+                }
+            }
+        }
+        Check(worst < .09f, $"zemin|yolda basamak {worst*100:F0} cm {where}"); Console.WriteLine($"Örnek Dünya yolları: {samples} tekerlek noktası, en büyük sarsıntı {worst*100:F1} cm ({where}), {wet} nehir noktası");
+    }
+    /// The navigation map of the sample world as a picture for the eye (raw RGBA, first row south).
+    public static void Map(string path, int px)
+    {
+        var s = Scene.World(); var (r, net, _) = Build(s, 800); var rng = new Random(3); var trees = new List<Vector3>();
+        foreach (var w in s.woods) for (int i = 0; i < w.a*w.b*w.dense*.12f; i++) { float t = (float)rng.NextDouble()*6.283f, q = MathF.Sqrt((float)rng.NextDouble()); var v = Scene.Turn(MathF.Cos(t)*q*w.a, MathF.Sin(t)*q*w.b, w.yaw); trees.Add(new Vector3(w.x+v.X, w.z+v.Y, 2.2f)); }
+        var clock = System.Diagnostics.Stopwatch.StartNew(); var m = Chart.Paint(Chart.Take(r, net, trees, 0), px); Console.WriteLine($"harita {px} px: {clock.ElapsedMilliseconds} ms, {m.Length} düzey"); File.WriteAllBytes(path, m[0]);
     }
     static string F(float v) => v.ToString("0.###");
     public static void Export(string path, string name, Func<Relief, Network, string> land)

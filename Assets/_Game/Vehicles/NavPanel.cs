@@ -19,17 +19,17 @@ public sealed class NavPanel : MonoBehaviour
     RectTransform goal;
     TextMeshProUGUI distance;
     readonly List<Spot> spots=new();
-    float world,metres;
+    float world,west,south,metres;
     int shownDistance=-1;
 
     /// <param name="metres">Width of the visible ground.</param>
     /// <param name="unit">Size of the vehicle arrow; all other symbols follow it.</param>
-    public static NavPanel Create(RectTransform host,DriveSession session,Land w,NavSheet sheet,float metres,float unit,bool caption)
+    public static NavPanel Create(RectTransform host,DriveSession session,DriveField field,NavSheet sheet,float metres,float unit,bool caption)
     {
         var p=host.gameObject.AddComponent<NavPanel>();
-        p.area=host;p.sheet=sheet;p.metres=metres;p.world=w.cfg.Size;
+        p.area=host;p.sheet=sheet;p.metres=metres;p.world=field.Size;p.west=field.Centre.x-p.world*.5f;p.south=field.Centre.z-p.world*.5f;
         var back=UIKit.Image(host,new Color32(0x11,0x18,0x1A,255),"Ground");UIKit.Stretch(back.rectTransform);
-        p.wide=Ground(host,"Area",NavMap.Overview(w));
+        p.wide=Ground(host,"Area",field.Map);
         p.near=Ground(host,"Surroundings",sheet?.Picture);
         foreach(var stop in session.pumps)p.spots.Add(new Spot{mark=MapMarker.Symbol(host,MapMarker.Disc,Mint,unit*.5f),place=stop});
         foreach(var v in session.fleet)p.spots.Add(new Spot{mark=MapMarker.Symbol(host,MapMarker.Disc,new Color(.26f,.92f,.99f),unit*.42f),body=v.transform,moving=true});
@@ -54,7 +54,7 @@ public sealed class NavPanel : MonoBehaviour
     {
         var size=area.rect.size;var c=vehicle.position;
         var view=new MapWindow{x=c.x,z=c.z,scale=size.x/metres,halfW=size.x*.5f,halfH=size.y*.5f};
-        Lay(wide,view,-world*.5f,-world*.5f,world);
+        Lay(wide,view,west,south,world);
         if(sheet!=null)
         {
             near.enabled=sheet.Ready;

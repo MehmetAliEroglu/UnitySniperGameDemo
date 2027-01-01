@@ -51,6 +51,7 @@ public static class KitPlay
             if(spawn.isVip)vips.Add(brain.GetComponent<EnemyHealth>());
             k.gameObject.SetActive(false);
         }
+        Garage(player,world,layout,root.transform);
         var land=KitSolver.Land;
         if(player)
         {
@@ -69,5 +70,17 @@ public static class KitPlay
         }
         FullMapView.Lift=300;                       // above every mountain the kit can make
         return layout;
+    }
+    // Vehicles the player can get into, with fuel and repair points. A world without them gets no motor pool at all.
+    static void Garage(FixedControllerPro player,KitWorld world,WorldLayout layout,Transform root)
+    {
+        var cars=Object.FindObjectsByType<KitCar>(FindObjectsSortMode.InstanceID);var stock=Object.FindObjectsByType<KitSupply>(FindObjectsSortMode.InstanceID);
+        if(cars.Length==0&&stock.Length==0)return;
+        var field=new KitField(world,layout.playerSpawn,layout.extraction);
+        var pool=DriveSession.Open(root,field,player);if(!pool){field.Release();return;}
+        Physics.SyncTransforms();
+        foreach(var s in stock)s.Spawn(pool);
+        foreach(var c in cars)c.Spawn(pool);
+        pool.Ready();pool.gameObject.AddComponent<KitGarage>().field=field;
     }
 }

@@ -112,6 +112,7 @@ static class Verify
     static void Main(string[] args)
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (args.Length == 2 && args[1] == "harita") { Stages.Map(args[0], 2048); return; }       // yalnızca harita resmi
         if (args.Length > 2) { Stages.Export(args[0], args[1], Data); return; }       // yalnızca aktar
         Textures();
         var clock = Stopwatch.StartNew();

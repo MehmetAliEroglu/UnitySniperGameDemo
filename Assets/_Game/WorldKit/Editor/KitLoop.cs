@@ -55,6 +55,8 @@ public static class KitLoop
         foreach(var x in Object.FindObjectsByType<KitPiece>(FindObjectsSortMode.None))if(x.zeminiDuzle)shaping.Add(x.transform);else pieces.Add(x);
         foreach(var x in Object.FindObjectsByType<KitSoldier>(FindObjectsSortMode.None))standing.Add(x.transform);
         foreach(var x in Object.FindObjectsByType<KitMark>(FindObjectsSortMode.None))standing.Add(x.transform);
+        foreach(var x in Object.FindObjectsByType<KitCar>(FindObjectsSortMode.None))standing.Add(x.transform);
+        foreach(var x in Object.FindObjectsByType<KitSupply>(FindObjectsSortMode.None))standing.Add(x.transform);
         world=Object.FindAnyObjectByType<KitWorld>();
         // No Touch here: components report themselves, and generated children also raise hierarchyChanged.
     }
@@ -68,7 +70,7 @@ public static class KitLoop
         foreach(var t in standing)if(t&&t.hasChanged)
         {
             t.hasChanged=false;
-            if(t.TryGetComponent(out KitSoldier s))s.Settle();else if(t.TryGetComponent(out KitMark m))m.Settle();
+            if(t.TryGetComponent(out KitSoldier s))s.Settle();else if(t.TryGetComponent(out KitMark m))m.Settle();else if(t.TryGetComponent(out KitCar c))c.Settle();else if(t.TryGetComponent(out KitSupply u))u.Settle();
             t.hasChanged=false;
         }
         if(KitSolver.Dirty)

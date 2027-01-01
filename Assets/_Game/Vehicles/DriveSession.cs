@@ -21,7 +21,7 @@ public sealed class DriveSession : MonoBehaviour
     public static string FuelLabel=>FuelSetting==0?"YAKIT   /   KAPALI":"YAKIT   /   %"+FuelSetting;
     public readonly List<DriveCar> fleet=new();
     public readonly List<Vector3> pumps=new();
-    Land w;
+    DriveField field;
     FixedControllerPro player;
     Rigidbody body;
     SniperGunNew gun;
@@ -49,33 +49,56 @@ public sealed class DriveSession : MonoBehaviour
 
     public static void Create(Transform host,Land land,FixedControllerPro controller)
     {
-        if(!controller||!controller.playerCamera||land.cfg.version<2)return;
+        if(land.cfg.version<2)return;
+        var session=Open(host,new OperationField(land,FindAnyObjectByType<LivingClimate>()),controller);if(!session)return;
+        session.Spawn(land);session.Ready();
+    }
+    /// <summary>A motor pool without vehicles. The caller adds them with Add, Pump and Item and then calls Ready.</summary>
+    public static DriveSession Open(Transform host,DriveField ground,FixedControllerPro controller)
+    {
+        if(!controller||!controller.playerCamera)return null;
         var root=new GameObject("Motor pool");
         root.transform.SetParent(host,false);
         var session=root.AddComponent<DriveSession>();Current=session;
-        session.w=land;session.player=controller;session.cam=controller.playerCamera;
+        session.field=ground;session.player=controller;session.cam=controller.playerCamera;
         session.body=controller.GetComponent<Rigidbody>();
         session.recoil=session.cam.GetComponent<CameraRecoil>();
-        session.Spawn();
-        session.hud=DriveHud.Create(session,land);
+        return session;
     }
-    void Spawn()
+    public void Ready(){hud=DriveHud.Create(this,field);}
+    public static DriveCar Model(int model)=>Resources.Load<DriveCar>("Drive/Built/"+Spec.All[model].key);
+    public DriveCar Add(int model,Vector3 ground,Quaternion turn,int fuel,float health=100)
     {
-        var climate=FindAnyObjectByType<LivingClimate>();
+        var prefab=Model(model);
+        if(!prefab){Debug.LogWarning("Tools > Sniper Game > Setup Vehicles / "+Spec.All[model].key);return null;}
+        var v=Instantiate(prefab,ground+Vector3.up*.049f,turn,transform);
+        v.Place(field,fuel,health);fleet.Add(v);return v;
+    }
+    /// <summary>Fuel and repair point.</summary>
+    public void Pump(Vector3 at,Quaternion turn)
+    {
+        var service=Resources.Load<GameObject>("Drive/Built/Service");
+        if(service)Instantiate(service,at,turn,transform);
+        pumps.Add(at);
+    }
+    public void Item(Vector3 at,Quaternion turn,bool can)
+    {
+        var prefab=Resources.Load<GameObject>("Drive/Built/"+(can?"Can":"Kit"));if(!prefab)return;
+        var item=Instantiate(prefab,at,turn,transform);item.name=can?"Can":"Kit";supplies.Add(item.transform);
+    }
+    void Spawn(Land w)
+    {
         var plans=Parking.Plan(w);
         Physics.SyncTransforms();
         foreach(var slot in plans)
         {
             var spec=Spec.All[slot.model];
-            var prefab=Resources.Load<DriveCar>("Drive/Built/"+spec.key);
-            if(!prefab){Debug.LogWarning("Tools > Sniper Game > Setup Vehicles / "+spec.key);continue;}
             Vector3 pos=new Vector3(slot.x,w.Surface(slot.x,slot.z),slot.z);
             var rot=Quaternion.Euler(0,slot.heading,0);
             if(!Physics.Raycast(pos+Vector3.up*2.4f,Vector3.down,out var ground,3,~0,QueryTriggerInteraction.Ignore)
                 || Mathf.Abs(ground.point.y-pos.y)>.22f||ground.normal.y<.94f)continue;
             if(Physics.CheckBox(pos+Vector3.up*1.33f,spec.compact?new Vector3(.66f,.92f,1.25f):new Vector3(1.22f,.99f,2.66f),rot,~0,QueryTriggerInteraction.Ignore))continue;
-            var v=Instantiate(prefab,ground.point+Vector3.up*.049f,rot,transform);
-            v.Place(w,climate,FuelSetting);fleet.Add(v);
+            Add(slot.model,ground.point,rot,FuelSetting);
         }
         foreach(var plot in w.buildings)if(w.House(plot)=="Pump")pumps.Add(OperationTerrain.Point(w,plot.cell)-Vector3.forward*5);
         // Portable cans and repair kits wait at supply points; both are also carried from the start.
@@ -85,20 +108,17 @@ public sealed class DriveSession : MonoBehaviour
         {
             var point=OperationTerrain.Point(w,w.towns[0].cell)+new Vector3(-4.7f,0,4.7f);
             point.y=w.Surface(point.x,point.z);
-            var service=Resources.Load<GameObject>("Drive/Built/Service");
-            if(service && !Physics.CheckBox(point+Vector3.up*1.16f,new Vector3(.53f,.96f,.53f),Quaternion.identity,~0,QueryTriggerInteraction.Ignore))
-            {Instantiate(service,point,Quaternion.identity,transform);pumps.Add(point);Supplies();}
+            if(Resources.Load<GameObject>("Drive/Built/Service") && !Physics.CheckBox(point+Vector3.up*1.16f,new Vector3(.53f,.96f,.53f),Quaternion.identity,~0,QueryTriggerInteraction.Ignore))
+            {Pump(point,Quaternion.identity);Supplies();}
         }
     }
     void Supplies()
     {
         for(int j=0;j<pumps.Count&&supplies.Count<6;j++)for(int k=0;k<2;k++)
         {
-            var prefab=Resources.Load<GameObject>("Drive/Built/"+(k==0?"Can":"Kit"));
             var p=pumps[j]+new Vector3(k==0?1.15f:1.65f,0,.35f);
-            if(!prefab||!Physics.Raycast(p+Vector3.up*1.2f,Vector3.down,out var hit,2.4f,~0,QueryTriggerInteraction.Ignore)||hit.normal.y<.9f||hit.rigidbody)continue;
-            var item=Instantiate(prefab,hit.point,Quaternion.Euler(0,k*37+j*50,0),transform);item.name=k==0?"Can":"Kit";
-            supplies.Add(item.transform);
+            if(!Physics.Raycast(p+Vector3.up*1.2f,Vector3.down,out var hit,2.4f,~0,QueryTriggerInteraction.Ignore)||hit.normal.y<.9f||hit.rigidbody)continue;
+            Item(hit.point,Quaternion.Euler(0,k*37+j*50,0),k==0);
         }
     }
     /// <summary>Camera impulse in metres per second.</summary>
@@ -181,9 +201,9 @@ public sealed class DriveSession : MonoBehaviour
             var offset=new Vector3((car.Data.compact?1.38f:2.09f)*side,0,test<2?0:test<4?1.21f:test<6?-1.24f:0);
             if(test>=6)offset=Vector3.forward*side*(car.Data.compact?2.09f:3.52f);
             Vector3 q=center+yaw*offset;
-            if(Mathf.Max(Mathf.Abs(q.x),Mathf.Abs(q.z))>w.cfg.Size*.5f-.8f)continue;
+            var off=q-field.Centre;if(Mathf.Max(Mathf.Abs(off.x),Mathf.Abs(off.z))>field.Size*.5f-.8f)continue;
             if(!Physics.Raycast(q+Vector3.up*1.48f,Vector3.down,out var hit,2.89f,~0,QueryTriggerInteraction.Ignore)||
-              hit.normal.y<.77f||hit.rigidbody||Mathf.Abs(hit.point.y-w.Surface(q.x,q.z))>.29f||Spec.Ground(w,q.x,q.z,0,0)==Road.Water)continue;
+              hit.normal.y<.77f||hit.rigidbody||Mathf.Abs(hit.point.y-field.Height(hit.point))>.29f||field.Ground(hit.point,0,0)==Road.Water)continue;
             var foot=hit.point+Vector3.up*.103f;
             if(Physics.CheckCapsule(foot+Vector3.up*radius,foot+Vector3.up*(height-radius),radius,~0,QueryTriggerInteraction.Ignore))continue;
             if(Blocked(center+Vector3.up*1.14f,foot+Vector3.up,.27f,out _))continue;
@@ -398,7 +418,7 @@ public sealed class DriveSession : MonoBehaviour
                     shotIndex=shot<=0?(shotIndex+1)%3:0;shot=shotIndex==1?9:7.5f;
                     // Roadside tripod: ahead of the vehicle, beside its path, always above the terrain.
                     var ahead=tr.position+Vector3.ProjectOnPlane(tr.forward,Vector3.up).normalized*(9+car.Kph*.35f)+tr.right*(shotIndex%2==0?-4.5f:4.5f);
-                    trackPoint=ahead;trackPoint.y=w.Surface(ahead.x,ahead.z)+1.1f;
+                    trackPoint=ahead;trackPoint.y=field.Height(ahead)+1.1f;
                     if(Blocked(aim,trackPoint,.25f,out _))shotIndex=0;
                 }
                 orbit+=dt*16;
@@ -419,7 +439,7 @@ public sealed class DriveSession : MonoBehaviour
                 pos=aim+back*boom;
             }
             if(Blocked(aim,pos,.236f,out float safe)){pos=aim+(pos-aim).normalized*safe;if(!cinema)boom=Mathf.Max(.1f,safe);}
-            float floor=w.Surface(pos.x,pos.z)+.3f;if(pos.y<floor)pos.y=floor;
+            float floor=field.Height(pos)+.3f;if(pos.y<floor)pos.y=floor;
             pos+=cam.transform.TransformDirection(jitter)*1.5f;
             var sight=aim-pos;rot=Quaternion.LookRotation(sight.sqrMagnitude>.001f?sight.normalized:tr.forward,Vector3.up);
         }

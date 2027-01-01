@@ -49,6 +49,6 @@ public sealed class FullMapView : MonoBehaviour
         if(!open)return;
         transform.SetPositionAndRotation(player.transform.position+Vector3.up*(height+Lift),Quaternion.Euler(90,0,0));
         var look=player.playerCamera;
-        if(look)marker.Turn(MapMarker.Heading(look.transform),look);
+        var car=DriveSession.Car;if(look)marker.Turn(MapMarker.Heading(car?car.transform:look.transform),look);
     }
 }
