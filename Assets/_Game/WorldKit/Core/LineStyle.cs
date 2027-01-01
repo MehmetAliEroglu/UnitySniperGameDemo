@@ -76,7 +76,7 @@ namespace Kit
                     wall = new[]{E(-.30f,-.6f,"StoneBlock",.8f),E(-.26f,.95f,"StoneBlock",.95f),E(-.34f,.95f,"Concrete",.7f),E(-.34f,1.08f,"Concrete",.85f),E(.34f,1.08f,"Concrete",.7f),E(.34f,.95f,"StoneBlock",.8f),E(.26f,.95f,"StoneBlock",.8f),E(.30f,-.6f,"StoneBlock")} };
                 case LineKind.GuardRail: return new LineStyle { title = "Çelik bariyer", family = Family.Follower, half = .1f, module = "RailPost", pitch = 2, upright = true,
                     wall = new[]{E(.04f,.46f,"MetalPainted",.74f),E(.10f,.50f,"MetalPainted",.8f),E(.10f,.56f,"MetalPainted",.66f),E(.05f,.62f,"MetalPainted",.8f),E(.10f,.68f,"MetalPainted",.8f),E(.10f,.74f,"MetalPainted",.74f),E(.04f,.78f,"MetalPainted",.6f),E(.03f,.78f,"MetalPainted",.5f),E(.03f,.46f,"MetalPainted",.5f),E(.04f,.46f,"MetalPainted")} };
-                case LineKind.Fence: return new LineStyle { title = "Ahşap çit", family = Family.Follower, module = "Pen", pitch = 2.8f, half = .1f };
+                case LineKind.Fence: return new LineStyle { title = "Ahşap çit", family = Family.Follower, module = "Paling", pitch = 2.8f, half = .1f };
                 case LineKind.Wire: return new LineStyle { title = "Dikenli tel", family = Family.Follower, module = "Wire", pitch = 3, half = .5f };
                 case LineKind.Sandbags: return new LineStyle { title = "Kum torbası hattı", family = Family.Follower, module = "Sandbags", pitch = 2.4f, half = .4f };
                 default: return new LineStyle { title = "Elektrik hattı", family = Family.Follower, module = "Pylon", pitch = 32, upright = true, half = .2f };

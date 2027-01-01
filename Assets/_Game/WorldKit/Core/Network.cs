@@ -780,7 +780,7 @@ namespace Kit
                 Vector3 a = Ground(l, part*k).p, b = Ground(l, part*(k+1)).p, d = b-a; float flat = MathF.Sqrt(d.X*d.X+d.Z*d.Z);
                 l.modules.Add(new Placed { key = st.module, p = (a+b)*.5f, yaw = MathF.Atan2(-d.Z, d.X)*180/MathF.PI, pitch = MathF.Atan2(d.Y, flat)*180/MathF.PI, stretch = d.Length()/st.pitch });
             }
-            if (l.spec.kind == LineKind.Fence && !l.curve.Closed) { var q = Ground(l, len); l.modules.Add(new Placed { key = "PenEnd", p = q.p, yaw = Yaw(q.side), stretch = 1 }); }
+            if (l.spec.kind == LineKind.Fence && !l.curve.Closed) { var q = Ground(l, len); l.modules.Add(new Placed { key = "PalingEnd", p = q.p, yaw = Yaw(q.side), stretch = 1 }); }
         }
         /// Turn that points a module's own x axis along the line.
         static float Yaw(Vector3 side) => MathF.Atan2(-side.X, -side.Z)*180/MathF.PI;
