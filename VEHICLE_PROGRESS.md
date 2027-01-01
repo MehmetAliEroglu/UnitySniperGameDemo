@@ -56,6 +56,7 @@ Son görsel turda oyun kodunda düzeltilenler:
 
 - `MiniMap` kuzeyi yukarıda tutar, `MapMarker` ok ve görüş konisini her simgenin üstünde çizer. Yaya: ikisi de bakış yönü. Araçta: ok aracın, koni kameranın yönü.
 - Araçtayken sahnedeki mini harita ve kamerası kapanır, yerini sürüş haritası alır.
+- `FullMapView` aynı oku hikâye görevlerindeki M haritasına koyar. Kamera oyuncuyla dönmez, görüntü ekran oranında çizilir (önceden yatayda 1,78 kat uzuyordu) ve kamera yalnız harita açıkken çalışır.
 
 Denetim: `dotnet run -c Release --project Tools/Navigation/Navigation.csproj -- <klasör>`. Çizilen okun ucunu ve koniyi beş yönde ölçer; yolları, suyu ve binaları dünya verisiyle karşılaştırır; örnek resimler yazar.
 
