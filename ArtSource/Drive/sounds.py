@@ -8,7 +8,7 @@ import os,subprocess,sys,uuid
 from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
-from scipy.signal import butter,sosfiltfilt
+from scipy.signal import butter,sosfiltfilt,find_peaks
 ROOT=Path(__file__).resolve().parents[2];SRC=Path(__file__).resolve().parent/'CC0'
 DEST=ROOT/'Assets/_Game/Vehicles/Resources/Drive/Sounds';SR=44100
 report=[]
@@ -97,22 +97,40 @@ def shot(name,i,a,b,hp=28,level=.16,rise=.006,fall=.15,tone=None,speed=1):
     n,m=int(rise*SR),int(fall*SR);x[:n]*=np.linspace(0,1,n);x[-m:]*=np.cos(np.linspace(0,np.pi/2,m))**2
     write(name,x,level,False);report.append(f'{name:22} {i:>7} {a:6.1f}-{b:<6.1f} {len(x)/SR:5.2f} s  one-shot')
 
+def faster(name,i,a,b,over,line,harm,times,rate=1,top=.55,split=380,level=.17):
+    """Higher revs of a single-cylinder engine: its recorded exhaust pulses are laid closer together instead of being pitched up,
+    so the pipe keeps its size. The treble (intake, chain, valves) comes from a second recording at the same revs."""
+    x=high(cut(i,a,b),30);e=low(np.abs(x),25)
+    at,_=find_peaks(e,distance=int(.045*SR),prominence=.15*e.max());pre,post=int(.016*SR),int(.056*SR)
+    w=np.ones(pre+post);n=int(.006*SR);m=int(.022*SR);w[:n]=np.sin(np.linspace(0,np.pi/2,n))**2;w[-m:]=np.cos(np.linspace(0,np.pi/2,m))**2
+    grains=[x[p-pre:p+post]*w for p in at if p>pre and p+post<len(x)];grains=[g/rms(g) for g in grains]
+    y=cut(*over);f=track(y,line,harm);y,mean=steady(y,f);y=np.interp(np.arange(0,len(y)-1,rate),np.arange(len(y)),y)
+    y,_=seam(even(high(y,30)),.22,.6);hz=mean/times*rate;count=round(len(y)/SR*hz);z=np.zeros(len(y));rng=np.random.default_rng(7)
+    for k in range(count):
+        p=int((k+rng.normal(0,.012))*len(y)/count);g=grains[rng.integers(len(grains))]*rng.normal(1,.05)
+        np.add.at(z,(np.arange(len(g))+p)%len(z),g)                          # wraps around: no seam at all
+    z=np.tanh(z/rms(z)*.9);ring=np.concatenate([y,y,y]);y=high(ring,split)[len(y):2*len(y)]
+    mix=write(name,z/rms(z)+y/rms(y)*top,level,True);jump=abs(mix[0]-mix[-1]);usual=np.percentile(np.abs(np.diff(mix)),99.5)
+    report.append(f'{name:22} {i:>7} {len(grains)} pulses at {count/len(y)*SR:.1f} Hz + {over[0]}  {len(y)/SR:.2f} s  seam {jump:.3f} (usual step {usual:.3f})')
+    assert jump<=usual*1.5,name+' clicks'
+
 def build():
     # Ranger: petrol V6 off-roader. Line = firing frequency.
     shot('Ranger/Start',405322,.05,1.7,fall=.5);shot('Ranger/Off',405322,10.5,11.9,fall=.4)
     loop('Ranger/Idle',405322,7.2,10.5,50,(1,2,3,4),least=.6);loop('Ranger/Low',519577,20,27,112,(1,2));loop('Ranger/High',519577,3.3,4.95,104,(2/3,1,4/3,2),least=.6)
-    # Titan: V8.
+    # Titan: V8 (Chevrolet Caprice), the same engine at three speeds. Line = firing frequency.
     shot('Titan/Start',146832,3.3,5.5,fall=.9)
-    loop('Titan/Idle',651534,6.2,8.45,least=.5,fade=.3);loop('Titan/Low',437997,9.1,10.9,114,(1,),least=.55);loop('Titan/High',437997,8.35,9.7,118,(1,),least=.62)
+    loop('Titan/Idle',391671,48.9,53.1,47,(1,2,3),least=.55,fade=.3);loop('Titan/Low',391671,55.9,59.9,68,(1,1.5,2),least=.55);loop('Titan/High',391671,64.35,66.2,99,(1,2,3),least=.55)
     # Nomad: four-cylinder diesel pickup.
     shot('Nomad/Start',379914,22.85,24.3,fall=.45);shot('Nomad/Off',379914,33.3,34.6,fall=.5)
     loop('Nomad/Idle',379914,30.2,32.0,25,(1,2,3),hp=18);loop('Nomad/Low',448217,82,87,74,(1,2));loop('Nomad/High',448217,49.5,51.3,104,(1,2),least=.5)
     # Vortex: small single-cylinder quad. Line = second multiple of the firing frequency (the lowest clear one).
     shot('Vortex/Start',379915,.72,2.2,fall=.5);shot('Vortex/Off',379915,19.6,21.0,fall=.5)
     loop('Vortex/Idle',379915,9.1,11.9,least=.6);loop('Vortex/Low',419091,4.3,5.3,98,(1,1.5,2),least=.5);loop('Vortex/High',419091,3.0,4.25,104,(1,1.5,2),least=.5)
-    # Falcon: dirt bike, recorded on board.
-    shot('Falcon/Start',379915,.72,2.2,fall=.5,speed=1.12);shot('Falcon/Off',379915,19.6,21.0,fall=.5,speed=1.12)
-    loop('Falcon/Idle',450020,1.0,10.5,hp=45,least=.5,fade=.3);loop('Falcon/Low',450020,15.75,17.9,155,(1,4/3,2/3),hp=45);loop('Falcon/High',450020,25.4,27.0,230,(1,.5,.75),hp=45,least=.6)
+    # Falcon: single-cylinder enduro (Yamaha Tenere 250); treble of the higher revs from an on-board dirt bike recording.
+    shot('Falcon/Start',379915,.72,2.2,fall=.5,speed=1.12);shot('Falcon/Off',510230,15.6,17.0,fall=.3)
+    loop('Falcon/Idle',510230,2.0,9.0,least=.6,fade=.05)
+    faster('Falcon/Low',510230,2,14,(450020,15.75,17.9),155,(1,4/3,2/3),3,rate=.8);faster('Falcon/High',510230,2,14,(450020,25.4,27.0),230,(1,.5,.75),4,top=.8)
     # Convoy and raid trucks: heavy diesel; the game plays it at .75 when idling.
     loop('Truck/Idle',637514,1,14,least=.6,speed=1/.75)
     # Everyone.

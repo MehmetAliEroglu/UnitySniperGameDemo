@@ -15,8 +15,8 @@ Orijinallerle yeniden üretmek istersen: 44,1 kHz mono WAV olarak `<numara>.wav`
 | `405322_tbsounddesigns.mp3` | Car Engine Start.wav | tbsounddesigns | https://freesound.org/people/tbsounddesigns/sounds/405322/ | CC0 1.0 | 2027-01-01 |
 | `519577_jodybruchon.mp3` | Cars - truck interior while driving 2 (loud).wav | jodybruchon | https://freesound.org/people/jodybruchon/sounds/519577/ | CC0 1.0 | 2027-01-01 |
 | `146832_Ears68.mp3` | Hot-Rod-V8-start-roughIdle-rev-DriveAway-xDR020.wav | Ears68 | https://freesound.org/people/Ears68/sounds/146832/ | CC0 1.0 | 2027-01-01 |
-| `651534_overmedium.mp3` | v8 engine rev.wav | overmedium | https://freesound.org/people/overmedium/sounds/651534/ | CC0 1.0 | 2027-01-01 |
-| `437997_craigsmith.mp3` | G13-15-V8 Engine Idle Out.wav | craigsmith | https://freesound.org/people/craigsmith/sounds/437997/ | CC0 1.0 | 2027-01-01 |
+| `391671_romanholtwick.mp3` | Chevrolet Caprice (motor at different speeds & driving away) | romanholtwick | https://freesound.org/people/romanholtwick/sounds/391671/ | CC0 1.0 | 2027-01-01 |
+| `510230_Singular_Estudio.mp3` | Exhaust of a Motorcycle_Yamaha_Tenere_250CC.wav | Singular_Estudio | https://freesound.org/people/Singular_Estudio/sounds/510230/ | CC0 1.0 | 2027-01-01 |
 | `379914_Alex_hears_things.mp3` | 4WD Engine & Rev.wav (Toyota Hilux dizel) | Alex_hears_things | https://freesound.org/people/Alex_hears_things/sounds/379914/ | CC0 1.0 | 2027-01-01 |
 | `448217_Evilmikie.mp3` | vw diesel engine.mp3 | Evilmikie | https://freesound.org/people/Evilmikie/sounds/448217/ | CC0 1.0 | 2027-01-01 |
 | `379915_Alex_hears_things.mp3` | Quad Bike_ATV Engine.wav | Alex_hears_things | https://freesound.org/people/Alex_hears_things/sounds/379915/ | CC0 1.0 | 2027-01-01 |
@@ -35,10 +35,10 @@ Klasör: `Assets/_Game/Vehicles/Resources/Drive/Sounds/`. Sayılar yukarıdaki k
 | Araç | Tür | Çalıştırma `Start` | Rölanti `Idle` | Düşük devir `Low` | Yüksek devir `High` | Kapatma `Off` |
 |---|---|---|---|---|---|---|
 | `Ranger` | Hafif arazi aracı, benzinli V6 | 405322 | 405322 | 519577 | 519577 | 405322 |
-| `Titan` | Ağır SUV, V8 | 146832 | 651534 | 437997 | 437997 | `Common` 405322 |
+| `Titan` | Ağır SUV, V8 (Chevrolet Caprice) | 146832 | 391671 | 391671 | 391671 | `Common` 405322 |
 | `Nomad` | Pikap, 4 silindir dizel | 379914 | 379914 | 448217 | 448217 | 379914 |
 | `Vortex` | ATV, tek silindir | 379915 | 379915 | 419091 | 419091 | 379915 |
-| `Falcon` | Enduro motosiklet | 379915 | 450020 | 450020 | 450020 | 379915 |
+| `Falcon` | Enduro motosiklet, tek silindir (Yamaha Ténéré 250) | 379915 | 510230 | 510230 + 450020 | 510230 + 450020 | 510230 |
 | `Truck` | Konvoy ve baskın kamyonları (sürülemez) | – | 637514 | aynı döngü, perdesi değişir | aynı döngü | – |
 
 | Ortak (`Common/`) | Kayıt |
@@ -48,6 +48,8 @@ Klasör: `Assets/_Game/Vehicles/Resources/Drive/Sounds/`. Sayılar yukarıdaki k
 | `ImpactHeavy` sert çarpma | 237375 |
 | `ImpactLight` hafif çarpma | 332058 |
 | `Off` kapatma | 405322 |
+
+Falcon'un `Low` ve `High` döngüleri Ténéré'nin tek tek kaydedilmiş egzoz darbelerinin sıklaştırılmasıyla üretilir, tiz bölümü (380 Hz üstü) 450020'den gelir.
 
 Projede zırhlı ya da sürülebilir kamyon yok, bu yüzden onlar için ses konmadı.
 

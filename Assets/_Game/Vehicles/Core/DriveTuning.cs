@@ -72,10 +72,10 @@ namespace Roaming
             // (1 = exactly with the revs; less keeps the high loop from sounding like a toy). Order as in Spec.All.
             public static readonly float[][] Engines={
                 new[]{49.4f,106.3f,110.8f,.74f},   // Ranger: petrol V6
-                new[]{63.0f,84.3f,109.9f,.55f},   // Titan: V8
+                new[]{44.8f,63.7f,96.4f,.65f},   // Titan: V8
                 new[]{25.6f,72.9f,104.9f,.95f},    // Nomad: four-cylinder diesel
                 new[]{11.2f,35.6f,49.0f,.95f},     // Vortex: single-cylinder quad
-                new[]{19.3f,45.0f,60.0f,.88f}};  // Falcon: single-cylinder enduro
+                new[]{14.3f,36.2f,60.2f,.86f}};  // Falcon: single-cylinder enduro
         }
     }
 }
