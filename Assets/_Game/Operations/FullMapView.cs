@@ -14,6 +14,8 @@ public sealed class FullMapView : MonoBehaviour
     FixedControllerPro player;
     MapMarker marker;
     float height;
+    /// <summary>Extra camera height for worlds with tall mountains.</summary>
+    public static float Lift;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Watch(){SceneManager.sceneLoaded-=Attach;SceneManager.sceneLoaded+=Attach;}
@@ -45,7 +47,7 @@ public sealed class FullMapView : MonoBehaviour
         bool open=panel&&player&&panel.activeInHierarchy;
         if(eye.enabled!=open)eye.enabled=open;
         if(!open)return;
-        transform.SetPositionAndRotation(player.transform.position+Vector3.up*height,Quaternion.Euler(90,0,0));
+        transform.SetPositionAndRotation(player.transform.position+Vector3.up*(height+Lift),Quaternion.Euler(90,0,0));
         var look=player.playerCamera;
         if(look)marker.Turn(MapMarker.Heading(look.transform),look);
     }

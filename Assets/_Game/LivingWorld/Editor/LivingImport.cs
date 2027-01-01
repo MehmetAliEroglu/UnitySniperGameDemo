@@ -5,11 +5,11 @@ using System.Collections.Generic;
 
 public sealed class LivingImport : AssetPostprocessor
 {
-    const string Prefix="Assets/_Game/LivingWorld/Resources/Living/";
+    const string Prefix="Assets/_Game/LivingWorld/Resources/Living/",Front="Assets/_Game/WorldKit/Resources/Kit/Front.fbx";
     public override uint GetVersion()=>4;
     void OnPreprocessModel()
     {
-        if(!assetPath.StartsWith(Prefix))return;
+        if(!assetPath.StartsWith(Prefix)&&assetPath!=Front)return;
         var m=(ModelImporter)assetImporter;
         m.importAnimation=false;m.importCameras=false;m.importLights=false;
         m.materialImportMode=ModelImporterMaterialImportMode.None;
@@ -17,7 +17,7 @@ public sealed class LivingImport : AssetPostprocessor
         m.importTangents=ModelImporterTangents.None;
         m.addCollider=false;
         // Scaled MeshColliders need readable meshes in a player build; everything else stays GPU only.
-        m.isReadable=assetPath.EndsWith("Village.fbx")||assetPath.EndsWith("Rooms.fbx")||assetPath.EndsWith("Street.fbx")||assetPath.EndsWith("Alpine.fbx");
+        m.isReadable=assetPath==Front||assetPath.EndsWith("Village.fbx")||assetPath.EndsWith("Rooms.fbx")||assetPath.EndsWith("Street.fbx")||assetPath.EndsWith("Alpine.fbx");
     }
     void OnPreprocessTexture()
     {

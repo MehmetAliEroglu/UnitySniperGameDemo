@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace Kit
 {
     /// Flat ground under a building. Rectangular, in metres, turned by yaw degrees.
-    public struct Pad { public float x, z, yaw, w, d, y; public bool fixedHeight; }
+    public struct Pad { public float x, z, yaw, w, d, y; public bool fixedHeight, cellar; }
 
     /// The height field: plain + landforms + hand sculpting, then cut by rivers, roads, trenches and pads.
     public sealed class Relief
@@ -76,7 +76,7 @@ namespace Kit
         /// Triangles of a block of cells, clockwise from above. Colour: road, cover, moisture, field.
         public void Surface(int i0, int j0, int i1, int j1, List<Vector3> v, List<Vector3> normal, List<Vector4> colour, List<int> t)
         {
-            int w = i1-i0+1, first = v.Count;
+            int w = i1-i0+1, first = v.Count; var holes = new List<Pad>();
             for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
             {
                 int k = i+j*wide; v.Add(new Vector3(X(k), H[k], Z(k))); normal.Add(Normal(k)); colour.Add(new Vector4(road[k], cover[k], moist[k], field[k]));
@@ -84,7 +84,10 @@ namespace Kit
             for (int j = j0; j < j1; j++) for (int i = i0; i < i1; i++)
             {
                 int k = i+j*wide, q = first+i-i0+(j-j0)*w;
-                if (!pits.TryGetValue(k, out var pit)) { t.Add(q); t.Add(q+w); t.Add(q+1); t.Add(q+1); t.Add(q+w); t.Add(q+w+1); continue; }
+                holes.Clear();
+                foreach (var p in pads) if (p.cellar && MathF.Abs(p.x-X(k)-cell*.5f) < 4.9f+cell && MathF.Abs(p.z-Z(k)-cell*.5f) < 4.9f+cell) holes.Add(p);
+                int from = t.Count;
+                if (!pits.TryGetValue(k, out var pit)) { t.Add(q); t.Add(q+w); t.Add(q+1); t.Add(q+1); t.Add(q+w); t.Add(q+w+1); if (holes.Count > 0) Punch(holes, from, v, normal, colour, t); continue; }
                 int at = v.Count, m = split+1;
                 for (int b = 0; b <= split; b++) for (int a = 0; a <= split; a++)
                 {
@@ -92,7 +95,60 @@ namespace Kit
                     v.Add(new Vector3(X(k)+a*Crumb, Fine(pit, k, a, b), Z(k)+b*Crumb)); normal.Add(Vector3.Normalize(Blend(f => normal[f], Vector3.Lerp))); colour.Add(Blend(f => colour[f], Vector4.Lerp));
                 }
                 for (int b = 0; b < split; b++) for (int a = 0; a < split; a++) { int c = at+a+b*m; t.Add(c); t.Add(c+m); t.Add(c+1); t.Add(c+1); t.Add(c+m); t.Add(c+m+1); }
+                if (holes.Count > 0) Punch(holes, from, v, normal, colour, t);
             }
+        }
+        // Opening of a cellar: the size of the room below, a little smaller than the walls of the house.
+        const float HoleX = 3.6f, HoleZ = 3.2f;
+        static void Punch(List<Pad> holes, int from, List<Vector3> v, List<Vector3> normal, List<Vector4> colour, List<int> t)
+        {
+            var rest = new List<List<int>>();
+            for (int k = from; k < t.Count; k += 3) rest.Add(new List<int>{t[k], t[k+1], t[k+2]});
+            t.RemoveRange(from, t.Count-from);
+            foreach (var p in holes)
+            {
+                float a = p.yaw*MathF.PI/180, c = MathF.Cos(a), s = MathF.Sin(a); var next = new List<List<int>>();
+                // Distance outside one wall of the opening; positive stays.
+                float Out(int i, int wall)
+                {
+                    float dx = v[i].X-p.x, dz = v[i].Z-p.z, x = dx*c-dz*s, z = dx*s+dz*c;
+                    return wall == 0 ? x-HoleX : wall == 1 ? -x-HoleX : wall == 2 ? z-HoleZ : -z-HoleZ;
+                }
+                foreach (var poly in rest)
+                {
+                    var inside = poly; bool whole = false; var bits = new List<List<int>>();
+                    for (int wall = 0; wall < 4 && !whole; wall++)
+                    {
+                        var keep = new List<int>(); var cut = new List<int>();
+                        for (int i = 0; i < inside.Count; i++)
+                        {
+                            int m = inside[i], n = inside[(i+1)%inside.Count]; float dm = Out(m, wall), dn = Out(n, wall);
+                            if (dm >= 0) keep.Add(m); if (dm <= 0) cut.Add(m);
+                            if (dm*dn >= 0) continue;
+                            float f = dm/(dm-dn); keep.Add(v.Count); cut.Add(v.Count);
+                            v.Add(Vector3.Lerp(v[m], v[n], f)); normal.Add(Vector3.Normalize(Vector3.Lerp(normal[m], normal[n], f))); colour.Add(Vector4.Lerp(colour[m], colour[n], f));
+                        }
+                        if (keep.Count >= 3) bits.Add(keep);
+                        whole = cut.Count < 3; inside = cut;
+                    }
+                    next.AddRange(bits);
+                }
+                rest = next;
+            }
+            foreach (var poly in rest) for (int i = 1; i+1 < poly.Count; i++)
+                if (Vector3.Cross(v[poly[i]]-v[poly[0]], v[poly[i+1]]-v[poly[0]]).LengthSquared() > 1e-10f) { t.Add(poly[0]); t.Add(poly[i]); t.Add(poly[i+1]); }
+        }
+        /// Changes whenever trenches or cellar openings inside a block of cells do; heights are not part of it.
+        public int Marks(int i0, int j0, int i1, int j1)
+        {
+            int h = 7;
+            unchecked
+            {
+                if (pits.Count > 0) for (int j = j0; j < j1; j++) for (int i = i0; i < i1; i++)
+                    if (pits.TryGetValue(i+j*wide, out var pit)) { h = h*31+i+j*wide; foreach (float y in pit) h = h*31+(y == float.MaxValue ? 1 : (int)(y*64)); }
+                foreach (var p in pads) if (p.cellar && p.x+6 > X(i0) && p.x-6 < X(i1) && p.z+6 > Z(j0*wide) && p.z-6 < Z(j1*wide)) h = h*31+(int)(p.x*50)*7+(int)(p.z*50)*13+(int)(p.yaw*10);
+            }
+            return h;
         }
         public float Natural(float x, float z) => Sample(natural, x, z);
         public Vector3 Normal(float x, float z)

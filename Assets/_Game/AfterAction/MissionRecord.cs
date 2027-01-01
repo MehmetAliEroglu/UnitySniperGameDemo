@@ -232,7 +232,7 @@ public sealed class MissionRecord
             if(o.optional) data.bonuses++; else data.achieved++;
         }
         var result=CareerTracker.LastResult;
-        if (result!=null && !OperationSession.Active && !LevelSession.IsSandbox)
+        if (result!=null && !OperationSession.Active && !LevelSession.IsSandbox && !LevelSession.IsOwnWorld)
         {
             data.xp=result.xpGained; data.xpAfter=result.xpAfter; data.rank=result.levelAfter;
             data.masteryStart=result.masteryBefore; data.masteryEnd=result.masteryAfter; data.masteryPoints=result.masteryPointsAfter;

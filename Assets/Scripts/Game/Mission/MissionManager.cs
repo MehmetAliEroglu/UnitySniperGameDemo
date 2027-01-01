@@ -226,6 +226,7 @@ public class MissionManager : MonoBehaviour
         // Kredi: başarıda puanın tamamı, başarısızlıkta dörtte biri
         CreditsEarned = success || survivalMode ? Score : Mathf.RoundToInt(Score * 0.25f);
         if (OperationSession.Active) CreditsEarned = 0; // operation ledger handles the only payout
+        else if (LevelSession.IsOwnWorld) CreditsEarned = 0; // kendi dünyası: kredi çiftliği olmasın (poligon gibi)
         else if (CreditsEarned > 0) Progression.AddCredits(CreditsEarned);
 
         MissionFinished?.Invoke();
@@ -284,7 +285,11 @@ public class MissionManager : MonoBehaviour
         ? LevelSession.HasNext
         : !string.IsNullOrEmpty(nextSceneName) && Application.CanStreamedLevelBeLoaded(nextSceneName));
 
-    public void RestartLevel() => LoadScene(SceneManager.GetActiveScene().name);
+    public void RestartLevel()
+    {
+        if (LevelSession.IsOwnWorld) { ReleaseForSceneChange(); LevelSession.Restart(); return; }
+        LoadScene(SceneManager.GetActiveScene().name);
+    }
 
     public void LoadNextLevel()
     {

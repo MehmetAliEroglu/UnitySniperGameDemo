@@ -67,10 +67,11 @@ namespace Kit
                 case LineKind.River: return new LineStyle { title = "Nehir", family = Family.River, half = 5, rank = 5, depth = 1.5f };
                 case LineKind.Trench:
                 {
-                    float cover = .8f+cell*1.45f*2+.3f;
-                    return new LineStyle { title = "Siper", family = Family.Trench, half = .8f, rank = 20, depth = 1.25f, corner = .5f, grade = .4f,
+                    // Wide enough to hide the split cells of the ground beside the pit; never folds back over the parapet.
+                    float rim = System.Math.Max(2.4f, cell*1.45f*2+.3f);
+                    return new LineStyle { title = "Siper", family = Family.Trench, half = .8f, rank = 20, depth = 1.1f, corner = .5f, grade = .4f,
                         surface = new[]{E(-.8f,0,"WoodPlank",.7f),E(.8f,0,"WoodPlank",.7f)},
-                        border = new[]{E(0,0,"WoodPlank",.62f),E(.06f,.28f,"WoodPlank",.8f,1),E(.14f,.30f,"Soil",.95f,1),E(.75f,.42f,"Soil",1,1),E(1.9f,.34f,"Soil",.95f,1),E(cover-.8f,.05f,"Soil",.9f,1),E(cover+.6f,-.55f,"Soil",.8f,1)} };
+                        border = new[]{E(0,0,"WoodPlank",.62f),E(.06f,.16f,"WoodPlank",.8f,1),E(.14f,.18f,"Soil",.95f,1),E(.75f,.26f,"Soil",1,1),E(1.5f,.20f,"Soil",.95f,1),E(rim,.04f,"Soil",.9f,1),E(rim+1.4f,-.55f,"Soil",.8f,1)} };
                 }
                 case LineKind.StoneWall: return new LineStyle { title = "Taş duvar", family = Family.Follower, half = .28f,
                     wall = new[]{E(-.30f,-.6f,"StoneBlock",.8f),E(-.26f,.95f,"StoneBlock",.95f),E(-.34f,.95f,"Concrete",.7f),E(-.34f,1.08f,"Concrete",.85f),E(.34f,1.08f,"Concrete",.7f),E(.34f,.95f,"StoneBlock",.8f),E(.26f,.95f,"StoneBlock",.8f),E(.30f,-.6f,"StoneBlock")} };

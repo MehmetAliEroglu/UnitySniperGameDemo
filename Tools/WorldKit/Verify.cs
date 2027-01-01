@@ -112,6 +112,7 @@ static class Verify
     static void Main(string[] args)
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (args.Length > 2) { Stages.Export(args[0], args[1], Data); return; }       // yalnızca aktar
         Textures();
         var clock = Stopwatch.StartNew();
         // 1. Every landform on its own: finite, returns to the plain at its edge, sensible height
@@ -163,11 +164,12 @@ static class Verify
         foreach (LineKind kind in Enum.GetValues(typeof(LineKind))) foreach (var pts in new[]{new float[0], new float[]{5, 5}, new float[]{5, 5, 5, 5}, new float[]{0, 0, .4f, 0}, new float[]{0, 0, 40, 0, 0, .1f}, new float[]{900, 900, 990, 950}})
             foreach (bool closed in new[]{false, true})
                 try { var r = Land(200, 66, 3, false); r.Raise(); var l = Line(kind, pts); l.closed = closed; if (pts.Length == 0) continue; new Network(r, new[]{l}).Solve(); checks++; } catch (Exception e) { Check(false, $"uç durum|{kind} {pts.Length/2} {closed} {e.GetType().Name} {e.StackTrace.Split('\n')[0]}"); }
+        Stages.Check = Check; Stages.Run();
         long all = clock.ElapsedMilliseconds;
         clock.Restart(); var big = Land(1024, 384, 3, true); big.Raise(); long a1 = clock.ElapsedMilliseconds;
         var net = new Network(big, new[]{Line(LineKind.Asphalt, -500, -40, -90, -30, 60, -60, 500, -20), Line(LineKind.Dirt, 10, -46, 30, 60, -10, 450), Line(LineKind.River, 300, 500, 270, 80, 290, -60, 260, -500)}); net.Solve(); Inspect("büyük", big, net);
         Console.WriteLine($"1024 m, 384² hücre: arazi {a1} ms, yollar {clock.ElapsedMilliseconds-a1} ms   ·   {nets} rastgele ağ, {crossings} kavşak, toplam {all/1000f:F1} sn");
-        if (args.Length > 0) Export(args[0]);
+        if (args.Length == 1) Export(args[0]); else if (args.Length > 1) Stages.Export(args[0], args[1], Data);
         Console.WriteLine($"ayrıca sayılan: {sharp} çok dar açılı birleşme, {folds:F0} m² / {faces:F0} m² katlanan yüzey, {steepPaths} dik yamaçta toprağa 25 cm'den az değen patika, {jammed} üst üste binen kavşak, {bends} çok keskin dönüş, {beside} bitişik geçen farklı yükseklikte yol noktası");
         foreach (var s in seen) Console.WriteLine($"  {s.Key}: {s.Value}");
         Console.WriteLine((errors == 0 ? "TAMAM" : "SORUN")+$": {checks} denetim, {errors} hata"); Environment.Exit(errors == 0 ? 0 : 1);
@@ -198,9 +200,13 @@ static class Verify
             Line(LineKind.River, 120, 330, 110, 140, 150, 20, 130, -90, 170, -340), Line(LineKind.Trench, -70, 70, -50, 84, -30, 76, -10, 90, 20, 84, 40, 96), Line(LineKind.Trench, -10, 90, -14, 120), Line(LineKind.Path, -50, 30, 10, 40, 60, 80),
             Line(LineKind.Rail, -345, -190, -100, -210, 100, -290, 345, -300), Line(LineKind.StoneWall, 6, -60, 30, -64, 34, -120), Line(LineKind.PowerLine, -330, -48, -180, -14, -50, -34, 90, -24, 250, -60)});
         w.Solve(); Inspect("örnek", r, w);
+        File.WriteAllText(path, Data(r, w));
+    }
+    static string Data(Relief r, Network w)
+    {
         string F(float v) => v.ToString("0.###"); var gv = new List<Vector3>(); var gn = new List<Vector3>(); var gc = new List<Vector4>(); var gt = new List<int>(); r.Surface(0, 0, r.n, r.n, gv, gn, gc, gt);
         var b = new StringBuilder("{\"n\":"+r.wide+",\"size\":"+F(r.size)+",\"H\":["+string.Join(",", r.H.Select(F))+"],\"gv\":["+string.Join(",", gv.Select(p => F(p.X)+","+F(p.Z)+","+F(p.Y)))+"],\"gt\":["+string.Join(",", gt)+"],\"gc\":["+string.Join(",", gc.Select(p => F(p.X)+","+F(p.Y)+","+F(p.Z)))+"],\"lines\":[");
         b.Append(string.Join(",", w.lines.SelectMany(l => new[]{("solid", l.solid), ("loose", l.loose), ("water", l.water)}).Where(x => x.Item2.t.Count > 0).Select(x => "{\"k\":\""+x.Item1+"\",\"v\":["+string.Join(",", x.Item2.v.Select(p => F(p.X)+","+F(p.Z)+","+F(p.Y)))+"],\"uv\":["+string.Join(",", x.Item2.uv.Select(p => F(p.X)+","+F(p.Y)))+"],\"c\":["+string.Join(",", x.Item2.code.Select(p => ((int)(p.X*64)).ToString()))+"],\"q\":["+string.Join(",", x.Item2.tint.Select(p => F(p.X)+","+F(p.Y)+","+F(p.Z)))+"],\"t\":["+string.Join(",", x.Item2.t)+"]}")));
-        b.Append("],\"mod\":["+string.Join(",", w.lines.SelectMany(l => l.modules).Select(m => $"[\"{m.key}\",{F(m.p.X)},{F(m.p.Z)},{F(m.p.Y)},{F(m.yaw)}]"))+"]}"); File.WriteAllText(path, b.ToString());
+        b.Append("],\"mod\":["+string.Join(",", w.lines.SelectMany(l => l.modules).Select(m => $"[\"{m.key}\",{F(m.p.X)},{F(m.p.Z)},{F(m.p.Y)},{F(m.yaw)}]"))+"]}"); return b.ToString();
     }
 }

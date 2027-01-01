@@ -35,13 +35,17 @@ for l in D["lines"]:
         use = sorted(set(ids)); [me.materials.append(layer(i)) for i in use]; me.polygons.foreach_set("material_index", [use.index(i) for i in ids]); uv = me.uv_layers.new(name="UVMap"); me.uv_layers.new(name="Layer"); ca = me.color_attributes.new(name="Tint", type="FLOAT_COLOR", domain="POINT"); ca.data.foreach_set("color", [c for i in range(len(v)) for c in (*l["q"][i * 3:i * 3 + 3], 1)]); uv.data.foreach_set("uv", [c for p in me.loops for c in l["uv"][p.vertex_index * 2:p.vertex_index * 2 + 2]])
     me.update(); scene.collection.objects.link(bpy.data.objects.new(l["k"], me))
 items = list(sc.get("items", [])); known = {}
-for p in [HOME / "Front.blend", HOME.parent / "LivingWorld/Alpine.blend"]:
+for p in [HOME / "Front.blend", *[HOME.parent / f"LivingWorld/{k}.blend" for k in ("Alpine", "Street", "Village", "Grove", "Floor")]]:
     if p.exists():
         with bpy.data.libraries.load(str(p)) as (a, b): known[p] = set(a.objects)
 def find(nm): return next((p for p, s in known.items() if nm in s), None)
 for m in D.get("mod", []):
     nm = m[0] + "_L0"
     if find(nm): items.append([find(nm), nm, *m[1:4], -m[4]])
+for q in D.get("props", []):        # hazır sahneler: [ad, x, z, y, yaw, boy, zemin normali x, z, y]
+    nm = q[0] + "_L0"
+    if find(nm): items.append([find(nm), nm, q[1], q[2], q[3], -q[4], q[5], 0, V(q[6:9])])
+    else: print("YOK", nm)
 items = [[(HOME if i[0] in ("Front",) else SRC) / (i[0] + ".blend") if isinstance(i[0], str) else i[0], *i[1:]] for i in items]; lib = {}
 for g in {i[0] for i in items}:
     want = {i[1] for i in items if i[0] == g}
@@ -51,6 +55,40 @@ for g in {i[0] for i in items}:
 for i in items:
     if (i[0], i[1]) not in lib: print("YOK", i[1]); continue
     o = lib[i[0], i[1]].copy(); scene.collection.objects.link(o); o.location = (i[2], i[3], ground(i[2], i[3]) + (i[7] if len(i) > 7 else 0) if i[4] is None else i[4]); o.rotation_euler = (0, 0, radians(i[5])); k = i[6] if len(i) > 6 else 1; o.scale = (k,) * 3
+    if len(i) > 8 and i[8].z < .9999: o.rotation_mode = "QUATERNION"; o.rotation_quaternion = V((0, 0, 1)).rotation_difference(i[8]) @ Matrix.Rotation(radians(i[5]), 3, "Z").to_quaternion()
+flat = [i for i in items if i[1][:-3] in ("Skid", "Oil", "Debris", "CraterRim") and (i[0], i[1]) in lib]       # oyunda KitPiece.yuzeyeSer
+if flat:
+    from mathutils.bvhtree import BVHTree
+    dg = bpy.context.evaluated_depsgraph_get(); trees = [BVHTree.FromObject(x, dg) for x in scene.collection.objects if x.name.startswith(("Land", "solid"))]
+    top = lambda x, y: max([h[0].z for h in (t.ray_cast(V((x, y, 400)), V((0, 0, -1))) for t in trees) if h[0]] or [0])
+    for o in [x for x in scene.collection.objects if x.name.split("_L0")[0] in ("Skid", "Oil", "Debris", "CraterRim")]:
+        o.data = o.data.copy(); M = o.matrix_world.copy(); M = Matrix.Translation(o.location) @ Matrix.Rotation(o.rotation_euler.z if o.rotation_mode != "QUATERNION" else o.rotation_quaternion.to_euler().z, 4, "Z") @ Matrix.Scale(o.scale.x, 4)
+        for v in o.data.vertices: q = M @ v.co; v.co.z = (top(q.x, q.y) - o.location.z) / o.scale.x + v.co.z
+        o.rotation_mode = "XYZ"; o.rotation_euler = (0, 0, M.to_euler().z)
+men = [m for m in D.get("men", []) if not sc.get("near") or math.dist(m[2:4], sc["near"][:2]) < sc["near"][2]]
+if men:     # oyundaki modeller ve hareketler: [rol, görev, x, z, y, yaw, yatık]
+    sys.path.insert(0, str(HOME.parent / "Characters")); import tasks; C_ = HOME.parent / "Characters"
+    with bpy.data.libraries.load(str(C_ / "Rifleman.blend")) as (a, b): b.objects = list(a.objects)
+    got = [o for o in b.objects if o]; [scene.collection.objects.link(o) for o in got]; rig = next(o for o in got if o.type == "ARMATURE"); body = [o for o in got if o.type == "MESH"]
+    with bpy.data.libraries.load(str(C_ / "Actions.blend")) as (a, b): b.actions = [x for x in a.actions if x in ("RifleIdle", "RifleWalk", "SniperIdle", "SniperProne", "RelaxedIdle")]
+    clips = {"TekerTamiri": "RepairWheel", "MotorTamiri": "RepairEngine", "AracAltiTamiri": "RepairUnder", "Gozetim": "Supervise", "Isaret": "Signal", "Durbun": "Binoculars", "Oturma": "SitRest", "Sohbet": "Talk"}
+    for j, m in enumerate(men):
+        t = (j * .37 + .12) % 1
+        if m[1] in clips:
+            if rig.animation_data: rig.animation_data.action = None
+            tasks.task(rig, clips[m[1]], t)
+        else:
+            for p in rig.pose.bones: p.matrix_basis = Matrix()
+            act = bpy.data.actions["SniperProne" if m[6] else {"Nisanci": "SniperIdle", "Devriye": "RifleWalk", "Komutan": "RelaxedIdle"}.get(m[0], "RifleIdle")]; rig.animation_data_create(); rig.animation_data.action = act; scene.frame_set(int(act.frame_range[0] + t * (act.frame_range[1] - act.frame_range[0])))
+        bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); M = Matrix.Translation(V((m[2], m[3], m[4]))) @ Matrix.Rotation(radians(180 - m[5]), 4, "Z"); extra = []
+        if clips.get(m[1]) in tasks.TOOLS:
+            nm, bone, off = tasks.TOOLS[clips[m[1]]]; x = lib.get((HOME / "Front.blend", nm + "_L0"))
+            if x is None:
+                with bpy.data.libraries.load(str(HOME / "Front.blend")) as (a, b): b.objects = [nm + "_L0"]
+                x = b.objects[0]; lib[HOME / "Front.blend", nm + "_L0"] = x; x.data.materials.clear(); x.data.materials.append(layer(26))
+            b = rig.pose.bones[bone]; y = x.copy(); scene.collection.objects.link(y); y.matrix_world = M @ rig.matrix_world @ b.matrix @ b.bone.matrix_local.inverted() @ Matrix.Translation(b.bone.head_local + V(off)) @ Matrix.Rotation(pi, 4, "Z")
+        for o in body: e = o.evaluated_get(dg); me = bpy.data.meshes.new_from_object(e, depsgraph=dg); x = bpy.data.objects.new("Man", me); x.matrix_world = M @ o.matrix_world; scene.collection.objects.link(x)
+    for o in got: o.hide_render = True
 el, az, pw = sc.get("sun", [34, 215, 3.6]); s = light("SUN", (0, 0, 0), pw, (1, .92, .80), .012); s.rotation_euler = (radians(90 - el), 0, radians(az + 90))
 W = bpy.data.worlds.new("W"); scene.world = W; W.use_nodes = True; N = W.node_tree.nodes; sk = N.new("ShaderNodeTexSky"); sk.sky_type = "HOSEK_WILKIE"; e = radians(max(el, 8)); a = radians(az); sk.sun_direction = (cos(a) * cos(e), sin(a) * cos(e), sin(e)); sk.turbidity = 3.2; W.node_tree.links.new(sk.outputs[0], N["Background"].inputs[0]); N["Background"].inputs[1].default_value = .8
 cam, to = list(sc["cam"]), list(sc["to"])

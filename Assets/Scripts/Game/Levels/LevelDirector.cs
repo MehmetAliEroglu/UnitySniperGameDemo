@@ -21,7 +21,7 @@ public static class LevelDirector
     // sceneLoaded: sahnedeki objelerin Awake'inden SONRA, Start'ından ÖNCE çağrılır.
     static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (scene.name == LevelSession.MenuSceneName) OperationSession.Clear();
+        if (scene.name == LevelSession.MenuSceneName) { OperationSession.Clear(); LevelSession.LeaveOwnWorld(); }
         if (scene.name != LevelSession.GameSceneName) return;
 
         // Önemli: sahne geçişi sırasında "aktif sahne" hâlâ menü olabilir. Yeni objeler aktif sahneye
@@ -60,7 +60,7 @@ public static class LevelDirector
         SoldierBrain.PlayerDetectionMultiplier = Career.DetectionMultiplier;
         SoldierBrain.AlarmDelayMultiplier = Career.AlarmDelayMultiplier;
         SoldierBrain.ProneDetectionMultiplier = Career.ProneDetectionMultiplier;
-        if (!info.sandbox && !OperationSession.Active) CareerTracker.Create();   // poligonda XP/meydan okuma çiftliği olmasın
+        if (!info.sandbox && !OperationSession.Active && !LevelSession.IsOwnWorld) CareerTracker.Create();   // poligonda XP/meydan okuma çiftliği olmasın
 
         if (player)
         {
@@ -87,6 +87,16 @@ public static class LevelDirector
         {
             DisableHandmadeContent(scene, operationRoots);
             OperationWorld.Build(mission, player);
+            return;
+        }
+
+        FullMapView.Lift = 0f;
+        if (LevelSession.IsOwnWorld)
+        {
+            // Oyuncunun kendi dünyası başka bir sahnede hazır; burada yalnızca oyun tarafı bağlanır.
+            DisableHandmadeContent(scene);
+            WorldLayout own = KitPlay.Build(player, out List<EnemyHealth> targets);
+            ConfigureObjectives(mission, info, own, targets);
             return;
         }
 

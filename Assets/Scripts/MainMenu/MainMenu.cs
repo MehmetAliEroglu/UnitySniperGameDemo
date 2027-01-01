@@ -84,7 +84,7 @@ public partial class MainMenu : MonoBehaviour
     {
         float dt = Time.unscaledDeltaTime;
 
-        foreach (CanvasGroup v in new[] { mainView, levelView, settingsView, armoryView, careerView })
+        foreach (CanvasGroup v in new[] { mainView, levelView, settingsView, armoryView, careerView, worldView })
         {
             float target = v == activeView ? 1f : 0f;
             v.alpha = Mathf.MoveTowards(v.alpha, target, dt * 5f);
@@ -184,6 +184,7 @@ public partial class MainMenu : MonoBehaviour
         settingsView = BuildSettingsView(root);
         armoryView = BuildArmoryView(root);
         careerView = BuildCareerView(root);
+        worldView = BuildWorldView(root);
 
         var version = UIKit.Text(root, "Prototip · Unity 6", 16f, new Color(1f, 1f, 1f, 0.35f), TextAlignmentOptions.BottomRight);
         version.rectTransform.anchorMin = version.rectTransform.anchorMax = new Vector2(1f, 0f);
@@ -245,6 +246,8 @@ public partial class MainMenu : MonoBehaviour
 
         UIKit.Button(view.transform, "PROCEDURAL OPERATIONS", OperationMenu.Open, new Vector2(415, 62), 20)
             .GetComponent<RectTransform>().anchoredPosition = new Vector2(620, -410);
+        UIKit.Button(view.transform, "KENDİ DÜNYAM", OpenOwnWorlds, new Vector2(415, 62), 20)
+            .GetComponent<RectTransform>().anchoredPosition = new Vector2(620, -336);
         int totalStars = LevelCatalog.Levels.Sum(l => LevelProgress.GetBestStars(l.id));
         var progress = UIKit.Text(col, $"<color=#FFC74D>◊</color> {totalStars} / {LevelCatalog.Count * 3} yıldız", 20f, UIKit.TextDim);
         UIKit.Layout(progress, 40f);

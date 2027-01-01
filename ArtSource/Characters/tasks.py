@@ -20,10 +20,10 @@ def spec(name, t):
         feet = {'.L': (V((.19, -.37, .09)), 0, 6, V((.25, -1, .5))), '.R': (V((-.15, .46, .115)), -52, -4, V((-.10, -1, -.9)))}
         hands = {'.R': (V((-.10 + turn * cos(k), -.60, .56 + turn * sin(k))), V((-.9, .5, -.5)), grip(-1, 0, 0, 20), 1), '.L': (V((.20, -.57, .47 + .01 * w)), V((.9, .4, -.7)), grip(1, 0, -10, -30), .8)}
         return h, R(17, 0, 4), R(27 + 2 * cos(k), 2 * w, 5), R(34 + 3 * cos(k), 0, 3 + 5 * sin(k)), R(36, 0, 2), R(40 + 4 * c, 5 * w, 5 * w), feet, hands
-    if name == 'RepairEngine':      # kaputun içine eğilmiş
-        h = V((.02 * w, .10, .905)); feet = {k: (V((s * .17, .02 + .10 * s, .09)), 0, s * 8, V((s * .1, -1, 0))) for k, s in S.items()}
-        hands = {'.R': (V((-.16 + .05 * sin(a * 3), -.60 + .035 * cos(a * 3), .985 + .03 * sin(a * 3))), V((-1, .5, .1)), grip(-1, 10, 28, 20), .9), '.L': (V((.18, -.55 + .02 * w, .96 + .05 * max(0, w2))), V((1, .5, .1)), grip(1, -8, 30, -10), .7)}
-        return h, R(22, 0, 0), R(40 + 2 * w, 0, 2 * w2), R(50 + 2 * w, 0, 3 * w2), R(44, 0, 0), R(50 + 5 * w2, 4 * w, 9 * w), feet, hands
+    if name == 'RepairEngine':      # kamyonun ızgarası üstünden kaputa eğilmiş
+        h = V((.02 * w, .08, .915)); feet = {k: (V((s * .17, .02 + .10 * s, .09)), 0, s * 8, V((s * .1, -1, 0))) for k, s in S.items()}
+        hands = {'.R': (V((-.16 + .05 * sin(a * 3), -.66 + .035 * cos(a * 3), 1.37 + .03 * sin(a * 3))), V((-1, .3, -.1)), grip(-1, 10, 18, 20), .9), '.L': (V((.18, -.62 + .02 * w, 1.35 + .05 * max(0, w2))), V((1, .3, -.1)), grip(1, -8, 20, -10), .7)}
+        return h, R(13, 0, 0), R(22 + 2 * w, 0, 2 * w2), R(29 + 2 * w, 0, 3 * w2), R(30, 0, 0), R(40 + 5 * w2, 4 * w, 9 * w), feet, hands
     if name == 'RepairUnder':       # sırtüstü aracın altında; ayaklar dışarıda (-Y)
         h = V((0, 0, .135)); feet = {'.L': (V((.17, -.47, .09)), 0, 6, V((.10, -.3, 1))), '.R': (V((-.16, -.80 - .01 * w, .115)), 18, -14, V((-.15, -.2, 1)))}
         k = a * 2; hands = {'.R': (V((-.10 + .06 * cos(k), .42, .60 + .05 * sin(k))), V((-1, .1, -.5)), R(-90) @ grip(-1, 0, 0, 20), 1), '.L': (V((.15, .48 + .02 * w, .585)), V((1, .1, -.5)), R(-90) @ grip(1, 0, 0, -10), .6)}
@@ -97,16 +97,29 @@ def bake_tasks():
     bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=str(OUT), use_anim=True); got = {x.name.split('|')[-1]: round(x.frame_range[1] - x.frame_range[0]) for x in bpy.data.actions}; print('GÖREV', got); assert all(got.get(k) == round(v * 30) for k, v in TASKS.items())
 
 
+# Eldeki alet: (model, kemik, kemik başından uzaklık, yön); dinlenme pozunda, +Y'ye bakan model -Y'ye döner. KitTool.cs ile aynı sayılar.
+TOOLS = dict(RepairWheel=('Wrench', 'Fist.R', (-.085, .08, -.032)), RepairEngine=('Wrench', 'Fist.R', (-.085, .08, -.032)), RepairUnder=('Wrench', 'Fist.R', (-.085, .08, -.032)), Binoculars=('Binocular', 'Head', (0, -.175, .075)))
+
+
 def look(folder, names):
     bpy.ops.wm.open_mainfile(filepath=str(D / 'Rifleman.blend')); sc = bpy.context.scene; rig = bpy.data.objects['Kestrel']; rig.animation_data_clear()
     for o in sc.objects:
         if o.type == 'MESH' and '_D' in o.name and not o.name.endswith('_D0'): o.hide_render = True
-    cam = bpy.data.cameras.new('K'); o = bpy.data.objects.new('K', cam); sc.collection.objects.link(o); sc.camera = o; cam.lens = 60; o.location = (2.6, -3.6, 1.5); o.rotation_euler = (V((0, 0, .8)) - o.location).to_track_quat('-Z', 'Y').to_euler()
+    cam = bpy.data.cameras.new('K'); o = bpy.data.objects.new('K', cam); sc.collection.objects.link(o); sc.camera = o; cam.lens = float(sys.argv[-1]) if sys.argv[-1].isdigit() else 60; o.location = (-2.2, -3.0, 1.5); o.rotation_euler = (V((0, 0, .8)) - o.location).to_track_quat('-Z', 'Y').to_euler()
     sc.render.engine = 'CYCLES'; sc.cycles.samples = 6; sc.cycles.use_denoising = False; sc.cycles.max_bounces = 2; w = sc.world or bpy.data.worlds.new('W'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[1].default_value = .9; l = bpy.data.lights.new('S', 'SUN'); l.energy = 3; q = bpy.data.objects.new('S', l); sc.collection.objects.link(q); q.rotation_euler = (.8, .2, .5)
     sc.render.resolution_x = 420; sc.render.resolution_y = 520; sc.render.resolution_percentage = 100; sc.render.image_settings.file_format = 'JPEG'
-    bpy.ops.mesh.primitive_plane_add(size=6)
+    bpy.ops.mesh.primitive_plane_add(size=6); tools = {}
+    with bpy.data.libraries.load(str(D.parent / 'WorldKit/Front.blend')) as (src, dst): dst.objects = [x for x in src.objects if x in ('Wrench_L0', 'Binocular_L0')]
+    for x in dst.objects: sc.collection.objects.link(x); tools[x.name[:-3]] = x; x.parent = None
+    from mathutils import Matrix
+    print('KEMİK', {k: [round(c, 3) for c in rig.data.bones[k].head_local] for k in ('Head', 'Fist.R')}, 'boy', round(rig.data.bones['Head_end'].head_local.z - rig.data.bones['Foot.L'].head_local.z, 3))
     for n in names or TASKS:
-        for i, t in enumerate((.12, .62)): task(rig, n, t); low = min((rig.matrix_world @ b.head).z for b in rig.pose.bones if b.name.startswith(('Foot', 'Toe', 'LowerLeg', 'Hips'))); sc.render.filepath = f'{folder}/task_{n}_{i}.jpg'; bpy.ops.render.render(write_still=True); print('KARE', n, i, 'en alçak', round(low, 3))
+        for i, t in enumerate((.12, .62)):
+            task(rig, n, t); tool = TOOLS.get(n)
+            for k, x in tools.items():
+                x.hide_render = not tool or tool[0] != k
+                if tool and tool[0] == k: b = rig.pose.bones[tool[1]]; x.matrix_world = rig.matrix_world @ b.matrix @ b.bone.matrix_local.inverted() @ Matrix.Translation(b.bone.head_local + V(tool[2])) @ Matrix.Rotation(pi, 4, 'Z')
+            low = min((rig.matrix_world @ b.head).z for b in rig.pose.bones if b.name.startswith(('Foot', 'Toe', 'LowerLeg', 'Hips'))); sc.render.filepath = f'{folder}/task_{n}_{i}.jpg'; bpy.ops.render.render(write_still=True); print('KARE', n, i, 'en alçak', round(low, 3))
 
 
 if __name__ == '__main__':

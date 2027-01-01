@@ -99,6 +99,8 @@ public sealed class KuzgunMixer
         observation = look.outfit == "MasterSniper" ? "MasterObservation" :
                       look.outfit == "EliteSniper" ? "EliteObservation" : "SniperObservation";
         foreach (var clip in look.clips) bank.Add(Key(clip), clip);
+        // Dünya Kurucu'nun iş hareketleri: aynı iskelet, ayrı dosya. Yoksa asker normal durur.
+        foreach (var clip in KitSoldier.Tasks) if (clip && !clip.legacy && !bank.ContainsKey(Key(clip))) bank.Add(Key(clip), clip);
         look.animator.applyRootMotion = false;
         // The bones also drive live hitboxes and eyes, including off camera.
         look.animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -184,6 +186,8 @@ public sealed class KuzgunMixer
     {
         if (remaining > 0) return action;
         bool sniper = owner.IsSniper;
+        if (owner.TaskPose != null && bank.ContainsKey(owner.TaskPose)) return owner.TaskPose;
+        if (sniper && owner.Prone) return "SniperProne";
         if (low)
         {
             if (speed > .1f) return "CrouchWalk";
