@@ -54,6 +54,11 @@ public class Bullet : MonoBehaviour
     public int HitMask => hitMask;
     public BulletImpact LastImpact { get; private set; }
 
+    MissionRecord log;
+    Debrief.Flight flight;
+    public void Record(MissionRecord recorder, Debrief.Flight track) { log = recorder; flight = track; }
+    void OnDestroy() => log?.End(flight);
+
     float damage = 100f;
     float range = 1000f;
     GameObject impactVFX;
@@ -142,6 +147,7 @@ public class Bullet : MonoBehaviour
             {
                 traveled += hit.distance;
                 transform.position = hit.point;
+                flight?.Advance(age - dt * (1f - Mathf.Clamp01(hit.distance / distance)), hit.point, true);
                 HandleHit(hit, dir);   // delip geçerse mermi çıkış noktasına taşınır, sonraki karede devam eder
                 return;
             }
@@ -149,6 +155,7 @@ public class Bullet : MonoBehaviour
             transform.position += step;
             transform.rotation = Quaternion.LookRotation(dir);
             traveled += distance;
+            flight?.Advance(age, transform.position, false);
         }
 
         if (traveled >= range || age >= lifeTime) Expire();
@@ -250,6 +257,17 @@ public class Bullet : MonoBehaviour
         }
 
         EnemyHealth enemy = hit.collider.GetComponentInParent<EnemyHealth>();
+        var vehicle = enemy ? null : hit.collider.GetComponentInParent<ConvoyVehicle>();
+        var plate = enemy || vehicle ? null : hit.collider.GetComponentInParent<SteelTarget>();
+        Transform actor = enemy ? enemy.transform : vehicle ? vehicle.transform : plate ? plate.transform : null;
+        float before = enemy ? enemy.CurrentHealth : vehicle ? vehicle.Health : 0;
+        var contact = new Debrief.Contact {
+            point = hit.point, head = impact.headshot && enemy,
+            label = actor ? actor.name : hit.collider.name,
+            key = enemy && ((enemy.TryGetComponent(out SoldierBrain sb) && sb.IsVip) ||
+                (MissionManager.Instance && MissionManager.Instance.IsFinalKill(enemy, finalDamage))),
+            moving = flight != null && actor && log.Capture(flight, actor)
+        };
         if (enemy != null)
         {
             impact.isEnemy = true;
@@ -281,6 +299,14 @@ public class Bullet : MonoBehaviour
         if (impactVFX != null)
             Destroy(Instantiate(impactVFX, hit.point, Quaternion.LookRotation(hit.normal)), 5f);
 
+        if (flight != null)
+        {
+            float after = enemy ? enemy.CurrentHealth : vehicle ? vehicle.Health : 0;
+            contact.damage = Mathf.Max(0, before - Mathf.Max(0, after));
+            contact.killed = impact.killed;
+            contact.target = contact.damage > 0 || plate;
+            log.Impact(flight, contact, enemy);
+        }
         LastImpact = impact;
         GameEvents.RaiseShotHit(impact.isEnemy);
         GameEvents.RaiseBulletImpact(hit.point);
@@ -305,7 +331,11 @@ public class Bullet : MonoBehaviour
             Impacted?.Invoke(this, impact);
         }
 
-        if (TryPenetrate(hit, dir, enemy)) return true;
+        if (TryPenetrate(hit, dir, enemy))
+        {
+            flight?.Advance(age, transform.position, true);
+            return true;
+        }
 
         finished = true;
         if (isBolt) StickBolt(hit, dir);
@@ -419,6 +449,7 @@ public class Bullet : MonoBehaviour
 
     void FinishVisuals()
     {
+        log?.End(flight);
         // Modeli gizle, iz sönerek kaybolsun.
         foreach (Renderer r in GetComponentsInChildren<Renderer>())
             if (!(r is TrailRenderer)) r.enabled = false;

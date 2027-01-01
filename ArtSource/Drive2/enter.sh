@@ -1,0 +1,8 @@
+#!/bin/bash
+# enter.sh <kare klasörlerinin kökü> <çıktı.mp4>: renders.py <Araç> enter karelerini oyunun kendi sesleriyle birleştirir
+H="$(cd "$(dirname "$0")" && pwd)"; W=$1; O=$2; A="$(cd "$(dirname "$0")/../.." && pwd)/Assets/_Game/Vehicles/Resources/Drive"; T=$(mktemp -d); F=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; [ -f $F ] || F=$(fc-list | grep -i "bold" | grep -vi "oblique\|italic\|mono" | head -1 | cut -d: -f1)
+i=0; for v in "Ranger|RANGER 4x4|Motor0" "Titan|TITAN SUV|Motor1" "Nomad|NOMAD PICKUP|Motor0"; do IFS='|' read n t m <<< "$v"; [ -d $W/enter_$n ] || continue
+  ${PY:-python3} "$H/smooth.py" $W/enter_$n $W/clean_$n || exit 1
+ N=$(ls $W/enter_$n/*.jpg | wc -l); D=$(echo "$N/20+2.0" | bc -l)
+ ffmpeg -loglevel error -y -framerate 20 -start_number 9 -i $W/clean_$n/%03d.jpg -i $A/Door.wav -i $A/Start.wav -stream_loop -1 -i $A/$m.wav -filter_complex "[0:v]tpad=start_mode=clone:start_duration=0.8:stop_mode=clone:stop_duration=1.2,nlmeans=s=2:p=5:r=7,scale=1280:720:flags=lanczos,fps=30,drawtext=fontfile=$F:text='$t':x=44:y=h-92:fontsize=38:fontcolor=white:shadowcolor=black@.6:shadowx=2:shadowy=2,drawtext=fontfile=$F:text='E  -  Araca bin':x=46:y=h-46:fontsize=21:fontcolor=0xE8BB65:shadowcolor=black@.6:shadowx=1:shadowy=1:enable='lt(t,1.7)',format=yuv420p[v];[1:a]asplit[a][b];[a]adelay=750:all=1,volume=.7[o];[b]adelay=3480:all=1[c];[2:a]adelay=3900:all=1,volume=.8[s];[3:a]adelay=4400:all=1,volume=.45,afade=t=in:st=4.4:d=0.3[e];[o][c][s][e]amix=inputs=4:duration=longest:normalize=0[x]" -map "[v]" -map "[x]" -t $D -c:v libx264 -crf 19 -preset medium -c:a aac -ar 44100 -ac 2 $T/$i.mp4 && echo "file $T/$i.mp4" >> $T/l; i=$((i+1)); done
+ffmpeg -loglevel error -y -f concat -safe 0 -i $T/l -c copy -movflags +faststart $O; rm -r $T

@@ -1,0 +1,1 @@
+{"name":"Debrief.Play","references":["Debrief.Core","Operations.Core"],"optionalUnityReferences":["TestAssemblies"],"autoReferenced":false}

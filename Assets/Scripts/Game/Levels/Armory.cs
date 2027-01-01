@@ -26,6 +26,9 @@ public class ArmoryItem
     public float recoil = 1f;
     public float noise = 1f;
     public float windEffect = 1f;
+    public string model;
+    public bool legendary;
+    public float mobility = 1f, stability = 1f, ads = 0.18f, burstSpread;
     public Color tint = Color.white;
     public WeaponStyle style = WeaponStyle.BoltAction;
     /// <summary>Yerçekimi çarpanı (arbalet oku daha yavaş ama hafif).</summary>
@@ -81,6 +84,55 @@ public static class Armory
             description = "Neredeyse sessiz (~10 m). Yavaş ve kavisli uçan oklar hedefe saplanır. Tek atış, susturucu gerekmez.",
             muzzleVelocity = 150f, damage = 130f, magazine = 1, reserve = 20, reloadTime = 1.7f, fireCooldown = 0.2f,
             boltAction = false, recoil = 0.35f, noise = 0.06f, windEffect = 1.3f, gravityScale = 0.5f, tint = new Color(0.55f, 0.42f, 0.3f)
+        },
+
+        new ArmoryItem
+        {
+            id = "rifle_viper", name = "VIPER X7", category = ArmoryCategory.Weapon, cost = 5500,
+            model = "Viper", style = WeaponStyle.SemiAuto, description = "Yarı otomatik DMR. Hızlı takip atışları sapmayı artırır.",
+            muzzleVelocity = 680f, damage = 85f, magazine = 12, reserve = 36, reloadTime = 2.68f, fireCooldown = 0.265f,
+            recoil = 0.88f, noise = 1.02f, windEffect = 1.15f, penetration = 0f,
+            mobility = 1f, stability = 0.77f, ads = 0.175f, boltAction = false, burstSpread = 0.41f
+        },
+        new ArmoryItem
+        {
+            id = "rifle_phantom", name = "PHANTOM S", category = ArmoryCategory.Weapon, cost = 7500,
+            model = "Phantom", style = WeaponStyle.BoltAction, description = "Sessiz atış. Uzakta rüzgâra daha duyarlı.",
+            muzzleVelocity = 590f, damage = 115f, magazine = 5, reserve = 25, reloadTime = 2.7f, fireCooldown = 0.94f,
+            recoil = 0.76f, noise = 0.165f, windEffect = 1.24f, penetration = 0f,
+            mobility = 0.96f, stability = 1.05f, ads = 0.21f,
+        },
+        new ArmoryItem
+        {
+            id = "rifle_raven", name = "RAVEN SCOUT", category = ArmoryCategory.Weapon, cost = 6500,
+            model = "Raven", style = WeaponStyle.BoltAction, description = "Hafif gövde ve hızlı nişan. Düşük denge.",
+            muzzleVelocity = 720f, damage = 105f, magazine = 6, reserve = 24, reloadTime = 2.23f, fireCooldown = 0.73f,
+            recoil = 1.06f, noise = 0.97f, windEffect = 1.03f, penetration = 0f,
+            mobility = 1.12f, stability = 0.72f, ads = 0.115f,
+        },
+        new ArmoryItem
+        {
+            id = "rifle_glacier", name = "GLACIER .338", category = ArmoryCategory.Weapon, cost = 11000,
+            model = "Glacier", style = WeaponStyle.HeavyPenetrator, description = "Uzun menzil ve düşük salınım. Yavaş nişan.",
+            muzzleVelocity = 820f, damage = 175f, magazine = 5, reserve = 20, reloadTime = 3.16f, fireCooldown = 1.29f,
+            recoil = 1.42f, noise = 1.3f, windEffect = 0.49f, penetration = 0.5f,
+            mobility = 0.83f, stability = 1.55f, ads = 0.29f,
+        },
+        new ArmoryItem
+        {
+            id = "rifle_behemoth", name = "BEHEMOTH .50", category = ArmoryCategory.Weapon, cost = 15000,
+            model = "Behemoth", style = WeaponStyle.HeavyPenetrator, description = "En yüksek tek atış hasarı. İki atış ve uzun doldurma.",
+            muzzleVelocity = 800f, damage = 310f, magazine = 2, reserve = 14, reloadTime = 4.6f, fireCooldown = 2.24f,
+            recoil = 2.3f, noise = 1.85f, windEffect = 0.72f, penetration = 1.35f,
+            mobility = 0.65f, stability = 0.92f, ads = 0.39f,
+        },
+        new ArmoryItem
+        {
+            id = "rifle_eclipse", name = "ECLIPSE X1", category = ArmoryCategory.Weapon, cost = 25000,
+            model = "Eclipse", style = WeaponStyle.HeavyPenetrator, description = "Titanyum ve karbon. Yüksek hız, ağır gövde ve uzun doldurma.",
+            muzzleVelocity = 950f, damage = 210f, magazine = 5, reserve = 20, reloadTime = 3.85f, fireCooldown = 1.48f,
+            recoil = 1.57f, noise = 1.24f, windEffect = 0.43f, penetration = 0.74f,
+            mobility = 0.76f, stability = 1.43f, ads = 0.32f, legendary = true
         },
 
         // ---------------- Dürbünler ----------------
@@ -211,10 +263,20 @@ public static class Progression
     }
 
     /// <summary>Satın alır (kredi yetmiyorsa false).</summary>
+    public static bool Eligible(ArmoryItem item)
+    {
+        if (item == null) return false;
+        if (!item.legendary) return true;
+        if (Career.Level < Career.MaxLevel) return false;
+        foreach (var level in LevelCatalog.Levels)
+            if (!LevelProgress.IsCompleted(level.id)) return false;
+        return true;
+    }
+
     public static bool Buy(string id)
     {
         ArmoryItem item = Armory.Get(id);
-        if (item == null || Owns(id) || Credits < item.cost) return false;
+        if (!Eligible(item) || Owns(id) || Credits < item.cost) return false;
         PlayerPrefs.SetInt(CreditsKey, Credits - item.cost);
         PlayerPrefs.SetInt(OwnedPrefix + id, 1);
         // Yeni alınan tüfek/dürbün otomatik seçilir, susturucu takılır
@@ -274,6 +336,7 @@ public static class Progression
             recoilMultiplier = 1f,
             damageMultiplier = 1f
         };
+        l.swayMultiplier /= l.weapon.stability;
         Career.ApplyTo(ref l);
         return l;
     }

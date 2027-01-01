@@ -1,0 +1,32 @@
+{
+  "blend": {
+    "triangles": [
+      34416,
+      13856,
+      3412
+    ],
+    "parts": [
+      14,
+      14,
+      14
+    ],
+    "invalidUV": 0,
+    "invalidNormals": 0,
+    "tiny": 0
+  },
+  "fbx": {
+    "triangles": [
+      34416,
+      13856,
+      3412
+    ],
+    "parts": [
+      14,
+      14,
+      14
+    ],
+    "invalidUV": 0,
+    "invalidNormals": 0,
+    "tiny": 0
+  }
+}

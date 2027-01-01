@@ -65,6 +65,39 @@ public partial class SoldierBrain : MonoBehaviour
         }
     }
     public Transform Head => head;
+
+    // Dünya Kurucu: işi olan asker (tamir, dürbün...). Seni fark edince ya da alarm çalınca işi bırakır.
+    /// <summary>Nişancı yüzükoyun yatar (yalnızca görünüm ve isabet kutuları).</summary>
+    [System.NonSerialized] public bool Prone;
+    string task;
+    Vector3 taskExit;
+    /// <summary>Şu an oynanacak iş hareketi; yoksa null.</summary>
+    public string TaskPose => task;
+    public void Assign(string clip, Vector3 exit)
+    {
+        task = clip;
+        taskExit = exit;
+        stationary = true;
+    }
+
+    /// <summary>İş bitti mi? Aracın altındaki asker önce dışarı sürünür, bu sırada başka şey yapamaz.</summary>
+    bool LeaveTask(float dt)
+    {
+        Vector3 to = taskExit - transform.position;
+        to.y = 0f;
+        float step = 2.4f * dt;
+        if (to.magnitude > step)
+        {
+            transform.position += to.normalized * step;
+            return false;
+        }
+        task = null;
+        stationary = false;
+        route = new[] { transform.position };
+        routeIndex = 0;
+        baseYaw = transform.eulerAngles.y;
+        return true;
+    }
     /// <summary>Arkadaşının vurulduğunu gördü, alarm vermek üzere.</summary>
     public float WitnessProgress
     {
@@ -106,6 +139,7 @@ public partial class SoldierBrain : MonoBehaviour
     bool canSeePlayer;
     float playerDistance;
     float walkPhase;
+    float staggerTimer;
 
     Transform visual, legL, legR, muzzle, head;
     SoldierAnimator anim;
@@ -193,6 +227,17 @@ public partial class SoldierBrain : MonoBehaviour
         if (dt <= 0f) return;
 
         FindPlayer();
+        if (staggerTimer > 0f)
+        {
+            // Araç çarptı: dengesini toplayana kadar yürüyemez, nişan alamaz, telsize uzanamaz
+            staggerTimer -= dt;
+            moving = false;
+            sniperAim = Mathf.Min(sniperAim, 0f);
+            IsAimingAtPlayer = false;
+            Animate(dt);
+            UpdateEffects(dt);
+            return;
+        }
         if (Passive)
         {
             UpdatePatrol(dt);
@@ -201,6 +246,12 @@ public partial class SoldierBrain : MonoBehaviour
             return;
         }
         Perceive(dt);
+        if (task != null && state != State.Patrol && !LeaveTask(dt))
+        {
+            moving = false;
+            Animate(dt);
+            return;
+        }
 
         switch (state)
         {
@@ -282,7 +333,7 @@ public partial class SoldierBrain : MonoBehaviour
             awareness += dt / detectTime * mult;
             lastKnownPlayerPos = player.transform.position;
 
-            if (awareness >= 1f) EnterCombat(false);
+            if (awareness >= 1f) { if (!preview) GameEvents.RaiseDetection(); EnterCombat(false); }
             else if (awareness >= 0.35f && state == State.Patrol) SetState(State.Suspicious);
         }
         else
@@ -349,6 +400,7 @@ public partial class SoldierBrain : MonoBehaviour
         if (stationary)
         {
             moving = false;
+            if (task != null) { lookYaw = baseYaw; return; }   // elindeki işe bakar
             LookAround(dt, 70f);
             return;
         }
@@ -569,6 +621,13 @@ public partial class SoldierBrain : MonoBehaviour
         lastKnownPlayerPos = suspectedPosition;
         awareness = Mathf.Max(awareness, 0.4f);
         if (state != State.Alert) SetState(State.Alert);
+    }
+
+    /// <summary>Sendeletir: verilen süre boyunca asker hiçbir şey yapamaz (araç çarpması).</summary>
+    public void Stagger(float time)
+    {
+        staggerTimer = Mathf.Max(staggerTimer, time);
+        if (anim) anim.TriggerHit();
     }
 
     /// <summary>
@@ -814,6 +873,7 @@ public partial class SoldierBrain : MonoBehaviour
     /// <summary>Nokta bir objenin (konteyner, bina...) içinde mi?</summary>
     bool IsInsideGeometry(Vector3 point)
     {
+        if (LivingStage.Indoors(point) || KitHome.Indoors(point)) return true;   // yeni evlerin içi boş
         int count = Physics.OverlapCapsuleNonAlloc(point + Vector3.up * 0.55f, point + Vector3.up * 1.45f, 0.22f, overlapHits, ~0, QueryTriggerInteraction.Ignore);
         for (int i = 0; i < count; i++)
         {

@@ -4,6 +4,7 @@ using UnityEngine;
 public static class GameSettings
 {
     const string SensKey = "settings_sensitivity";
+    const string VehicleSensKey = "settings_vehicle_sensitivity";
     const string FovKey = "settings_fov";
     const string VolumeKey = "settings_volume";
     const string InvertKey = "settings_invert";
@@ -23,6 +24,13 @@ public static class GameSettings
     {
         get => PlayerPrefs.GetFloat(SensKey, DefaultSensitivity);
         set => PlayerPrefs.SetFloat(SensKey, Mathf.Clamp(value, 0.2f, 8f));
+    }
+
+    /// <summary>Araç içi kamera hassasiyeti; yaya ve dürbün hassasiyetinden bağımsızdır.</summary>
+    public static float VehicleSensitivity
+    {
+        get => Mathf.Clamp(PlayerPrefs.GetFloat(VehicleSensKey, Roaming.DriveTuning.View.Default), Roaming.DriveTuning.View.Min, Roaming.DriveTuning.View.Max);
+        set => PlayerPrefs.SetFloat(VehicleSensKey, Mathf.Clamp(value, Roaming.DriveTuning.View.Min, Roaming.DriveTuning.View.Max));
     }
 
     public static float Fov

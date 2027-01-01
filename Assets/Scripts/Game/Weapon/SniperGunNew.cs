@@ -123,6 +123,8 @@ public class SniperGunNew : MonoBehaviour
     [Tooltip("Sürgü çekme sesi atıştan kaç saniye sonra.")]
     [SerializeField] float boltDelay = 0.35f;
 
+    ArsenalRig rig;
+    float burst;
     float nextFireTime;
     float aimProgress;
     bool aimInput, isScoped;
@@ -224,7 +226,24 @@ public class SniperGunNew : MonoBehaviour
         // Ekipman: susturucu (cephanelikten)
         // Silah tarzına göre görünür ekler (şarjör, namlu freni, iki ayak, arbalet yayı...)
         // Yerleşim tüfek modelinin kendisinden ölçülür (namlu ekseni + ucu), kamera yönünden değil.
-        if (muzzlePoint && playerCamera)
+        if (muzzlePoint && playerCamera) rig = ArsenalRig.Load(weaponItem);
+        if (rig)
+        {
+            foreach (Renderer r in GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+            rig.Mount(this, weaponItem, playerCamera, muzzlePoint.gameObject.layer);
+            // Keep the projectile origin independent from inspect and sprint poses.
+            if (!sightPoint)
+            {
+                sightPoint = new GameObject("SightPoint").transform;
+                sightPoint.SetParent(transform,false);
+            }
+            sightPoint.position = rig.eye.position;
+            muzzlePoint.position = rig.exit.position;
+            gunFrame = WeaponAttachments.Fallback(muzzlePoint.position, playerCamera.transform.forward, playerCamera.transform.up);
+            hasGunFrame = true;
+            gunRenderers = new Renderer[0];
+        }
+        else if (muzzlePoint && playerCamera)
         {
             Transform cam = playerCamera.transform;
             bool needsFrame = (weaponItem != null && weaponItem.style != WeaponStyle.BoltAction) || wantSuppressor;
@@ -241,7 +260,7 @@ public class SniperGunNew : MonoBehaviour
         baseLocalRotation = transform.localRotation;
         ammoInMag = magazineSize;
 
-        if (hideGunWhenScoped && (gunRenderers == null || gunRenderers.Length == 0))
+        if (!rig && hideGunWhenScoped && (gunRenderers == null || gunRenderers.Length == 0))
             gunRenderers = GetComponentsInChildren<Renderer>();
 
         // Tüfeğe göre tepme şiddeti ve renk tonu
@@ -258,7 +277,7 @@ public class SniperGunNew : MonoBehaviour
                 fpsController.recoilKickback *= recoilMultiplier;
             }
         }
-        if (weaponTint != Color.white) ModelLibrary.Tint(gameObject, weaponTint, "");
+        if (weaponTint != Color.white) ModelLibrary.Tint(rig ? rig.gameObject : gameObject, weaponTint, "");
 
         if (!bulletCamera) bulletCamera = BulletCamera.GetOrCreate();
     }
@@ -271,7 +290,11 @@ public class SniperGunNew : MonoBehaviour
     void Update()
     {
         if (Time.timeScale == 0f || GameTime.Paused) return;
-        if (MissionManager.Instance && !MissionManager.Instance.IsPlaying) return; // görev bitti
+        if (MissionManager.Instance && !MissionManager.Instance.IsPlaying)
+        {
+            if (rig) rig.Tick(this, 0f, false, false);
+            return;
+        }
 
         bool cinematic = (fpsController && fpsController.isControllingBullet) || (bulletCamera && bulletCamera.IsActive);
         float dtU = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
@@ -286,13 +309,16 @@ public class SniperGunNew : MonoBehaviour
         aimProgress = Mathf.MoveTowards(aimProgress, aimInput ? 1f : 0f, dtU / Mathf.Max(0.01f, adsTime));
         isScoped = aimInput && aimProgress >= scopeInThreshold;
         scopedTimer = isScoped ? scopedTimer + dtU : 0f;
-        CurrentSpread = ComputeSpread();
+        burst = Mathf.MoveTowards(burst, 0f, Time.deltaTime * .69f);
+        CurrentSpread = ComputeSpread() + burst;
         UpdateCrosshairSpread();
 
         CalculateScopePosition();
         HandleGunMovement();
         HandleScopeVisuals(cinematic);
         HandleFocus(dtU);
+        if (rig) rig.Tick(this, aimProgress, fpsController && fpsController.IsSprinting,
+            cinematic || (hideGunWhenScoped && isScoped));
 
         // --- Ateş ---
         if (!cinematic && !reloading && Input.GetMouseButtonDown(0) && Time.time >= nextFireTime)
@@ -308,6 +334,7 @@ public class SniperGunNew : MonoBehaviour
                 nextFireTime = Time.time + fireCooldown;
                 ammoInMag--;
                 Fire();
+                if (weaponItem != null) burst = Mathf.Min(1.5f, burst + weaponItem.burstSpread);
                 boltTimer = boltDelay;
                 boltSoundPlayed = !boltAction;   // yarı otomatikte sürgü sesi yok
                 if (ammoInMag == 0) autoReloadTimer = boltDelay + 0.45f;
@@ -355,6 +382,18 @@ public class SniperGunNew : MonoBehaviour
             penetration = l.weapon.penetration;
             style = l.weapon.style;
             weaponItem = l.weapon;
+            if (!string.IsNullOrEmpty(weaponItem.model))
+            {
+                adsTime = weaponItem.ads;
+                scopeSettleTime /= weaponItem.stability;
+                fireShake *= weaponItem.recoil;
+                fireFovKick *= Mathf.Sqrt(weaponItem.recoil);
+                if (fpsController)
+                {
+                    fpsController.walkSpeed *= weaponItem.mobility;
+                    fpsController.sprintSpeed *= weaponItem.mobility;
+                }
+            }
             gunshotNoiseRadius *= l.weapon.noise;
             suppressedNoiseRadius *= l.weapon.noise;
             weaponTint = l.weapon.tint;
@@ -407,7 +446,8 @@ public class SniperGunNew : MonoBehaviour
         can.transform.SetPositionAndRotation(muzzlePoint.position + barrel * 0.1f,
                                              Quaternion.LookRotation(barrel) * Quaternion.Euler(90f, 0f, 0f));
         can.transform.localScale = new Vector3(canRadius * 2f, 0.11f, canRadius * 2f);
-        WeaponAttachments.Finish(can, transform);   // silaha bağlı + silah kamerasının katmanında
+        WeaponAttachments.Finish(can, transform);
+        if (rig) can.transform.SetParent(rig.motion, true);   // silaha bağlı + silah kamerasının katmanında
         muzzlePoint.position += barrel * 0.21f; // mermi susturucunun ucundan çıksın
     }
 
@@ -514,7 +554,7 @@ public class SniperGunNew : MonoBehaviour
         if (!boltSoundPlayed)
         {
             boltTimer -= dt;
-            if (boltTimer <= 0f) { Sfx.Play2D(Sfx.Bolt, 0.75f); boltSoundPlayed = true; }
+            if (boltTimer <= 0f) { Sfx.Play2D(rig ? rig.cycle : Sfx.Bolt, 0.75f); boltSoundPlayed = true; }
         }
 
         if (autoReloadTimer > 0f)
@@ -540,7 +580,7 @@ public class SniperGunNew : MonoBehaviour
             if (!magInSoundDone && !crossbow && p >= 0.47f - 0.07f / Mathf.Max(0.1f, reloadTime))
             {
                 magInSoundDone = true;
-                Sfx.Play2D(Sfx.MagIn, 0.85f, Random.Range(0.97f, 1.03f));
+                Sfx.Play2D(rig ? rig.seat : Sfx.MagIn, 0.85f, Random.Range(0.97f, 1.03f));
             }
             if (!magInDone && p >= 0.47f)
             {
@@ -550,7 +590,7 @@ public class SniperGunNew : MonoBehaviour
             if (!reloadBoltDone && p >= 0.78f)
             {
                 reloadBoltDone = true;
-                if (!crossbow) Sfx.Play2D(Sfx.Bolt, 0.75f);
+                if (!crossbow) Sfx.Play2D(rig ? rig.cycle : Sfx.Bolt, 0.75f);
                 if (cameraRecoilScript) cameraRecoilScript.AddKick(new Vector3(-0.4f, 0.4f, 0.8f)); // sürgü çekildi
             }
             if (reloadTimer <= 0f)
@@ -576,7 +616,8 @@ public class SniperGunNew : MonoBehaviour
         pouchSoundDone = false;
         magInSoundDone = false;
         autoReloadTimer = 0f;
-        if (style != WeaponStyle.Crossbow) Sfx.Play2D(Sfx.MagOut, 0.75f, Random.Range(0.97f, 1.03f));
+        if (rig) rig.OnReload(ammoInMag == 0);
+        else if (style != WeaponStyle.Crossbow) Sfx.Play2D(Sfx.MagOut, 0.75f, Random.Range(0.97f, 1.03f));
     }
 
     /// <summary>Yedek mermi ekle (mermi kutusu vb.).</summary>
@@ -714,7 +755,8 @@ public class SniperGunNew : MonoBehaviour
     // ------------------------------------------------------------------
     void Fire()
     {
-        if (style == WeaponStyle.Crossbow) Sfx.Play2D(Sfx.CrossbowShot, 0.9f, Random.Range(0.95f, 1.05f));
+        if (rig) rig.OnShot(HasSuppressor, muzzlePoint.position);
+        else if (style == WeaponStyle.Crossbow) Sfx.Play2D(Sfx.CrossbowShot, 0.9f, Random.Range(0.95f, 1.05f));
         else if (HasSuppressor) Sfx.Play2D(Sfx.SuppressedShot, 0.9f, Random.Range(0.95f, 1.05f));
         else if (shootSfx) shootSfx.Play();
         else
@@ -725,8 +767,11 @@ public class SniperGunNew : MonoBehaviour
             float pitch = style == WeaponStyle.HeavyPenetrator && penetration >= 1f ? 0.88f : 1f;
             Sfx.Play2D(shot, 1f, pitch * Random.Range(0.97f, 1.03f));
         }
-        if (muzzleFlash && !HasSuppressor && style != WeaponStyle.Crossbow) muzzleFlash.Play();
+        if (!rig && muzzleFlash && !HasSuppressor && style != WeaponStyle.Crossbow) muzzleFlash.Play();
 
+        var log = MissionManager.Instance ? MissionManager.Instance.Record : null;
+        var flight = log?.Fire(WeaponName, muzzlePoint ? muzzlePoint.position : transform.position,
+            HasSuppressor || style == WeaponStyle.Crossbow || SoundMasking.IsActive);
         if (bulletPrefab != null && muzzlePoint != null && playerCamera != null)
         {
             // Gerçek dürbün gibi: mermi, SIFIRLAMA mesafesinde nişangâhın tam üstüne düşecek açıyla atılır.
@@ -760,6 +805,7 @@ public class SniperGunNew : MonoBehaviour
             bullet.windEffect = windEffect;
             bullet.penetration = penetration;
             bullet.isBolt = style == WeaponStyle.Crossbow;
+            bullet.Record(log, flight);
             bullet.Launch(direction * bulletSpeed, own);
 
             // Bu atış görevi bitiren son öldürme mi? (öyleyse mermi kamerası her durumda açılır)
@@ -778,6 +824,8 @@ public class SniperGunNew : MonoBehaviour
             if (bulletCamera && bulletCamera.ShouldTrigger(didHit, hit, distance, finalKill))
                 bulletCamera.Begin(bullet, fpsController, playerCamera, distance);
         }
+
+        else log?.End(flight);
 
         Vector3 shotPos = muzzlePoint ? muzzlePoint.position : transform.position;
         GameEvents.RaiseShotFired(shotPos);

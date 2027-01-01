@@ -137,6 +137,7 @@ public class FullMapController : MonoBehaviour /*, IPointerClickHandler*/
     {
         if (Input.GetKeyDown(KeyCode.M))
         {
+            if (OperationSession.Active && ((!mapOpen && GameTime.Paused) || (MissionManager.Instance && !MissionManager.Instance.IsPlaying))) return;
             Debug.Log("M pressed");
             mapOpen = !mapOpen;
             fullMapPanel.SetActive(mapOpen);
@@ -167,6 +168,7 @@ public class FullMapController : MonoBehaviour /*, IPointerClickHandler*/
     
     public void OnPointerClick(PointerEventData eventData)
     {
+        if (OperationSession.Active) return;
         if (!mapOpen)
         {
             Debug.Log("Harita kapalý, click iþlenmedi");

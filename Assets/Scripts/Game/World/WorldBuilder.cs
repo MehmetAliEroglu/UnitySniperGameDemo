@@ -10,7 +10,7 @@ public static class WorldBuilder
 {
     public static WorldLayout Build(WorldTheme theme, int seed, Transform root, bool preview)
     {
-        var kit = new WorldKit(root, seed);
+        var kit = new WorldKit(root, seed) { stage = LivingStage.Create(theme, seed, root) };
         var layout = new WorldLayout { theme = theme };
 
         switch (theme)
@@ -25,6 +25,18 @@ public static class WorldBuilder
             default: Training(kit, layout); break;
         }
 
+        if (kit.stage)
+        {
+            try { kit.stage.Raise(layout); }
+            catch (System.Exception ex)
+            {
+                // Yeni görünüm kurulamadıysa oyuncu zeminsiz kalmasın: aynı harita eski parçalarla kurulur
+                Debug.LogError("Yenilenmiş harita kurulamadı, eski görünüm kullanılıyor. " + ex);
+                LivingStage.Refused = true;
+                foreach (Transform old in new[] { kit.stage.transform, kit.staticRoot, kit.dynamicRoot, kit.propRoot }) { old.gameObject.SetActive(false); Object.Destroy(old.gameObject); }
+                return Build(theme, seed, root, preview);
+            }
+        }
         kit.Finish();
         return layout;
     }
@@ -33,6 +45,7 @@ public static class WorldBuilder
     #region Ortak
     static void Ground(WorldKit k, Color color, float smooth = 0.1f)
     {
+        if (k.stage) return;   // zemini LivingStage kurar
         k.Box(new Vector3(0f, -1f, 80f), new Vector3(1000f, 2f, 1000f), color, 0f, true, null, true, smooth);
     }
 
@@ -56,7 +69,8 @@ public static class WorldBuilder
             Vector3 p = new Vector3(Mathf.Sin(a) * r, 0f, 80f + Mathf.Cos(a) * r);
             float h = k.Range(minH, maxH);
             float w = k.Range(60f, 140f);
-            if (rounded) k.Sphere(p, new Vector3(w * 1.6f, h * 2f, w * 1.3f), k.Vary(color, 0.04f), false);
+            if (k.stage) { k.Vary(color, 0.04f); if (!rounded) { k.Range(0.6f, 1.2f); k.Range(0f, 90f); } }   // dağlar arazinin parçası; rastgele sayı sırası korunur
+            else if (rounded) k.Sphere(p, new Vector3(w * 1.6f, h * 2f, w * 1.3f), k.Vary(color, 0.04f), false);
             else k.Box(p + Vector3.up * h * 0.5f, new Vector3(w, h, w * k.Range(0.6f, 1.2f)), k.Vary(color, 0.04f), k.Range(0f, 90f), false);
         }
     }
@@ -286,7 +300,7 @@ public static class WorldBuilder
         DistantMountains(k, new Color(0.75f, 0.8f, 0.88f), 20, 60f, 150f, true);
 
         // Oyuncunun tepesi (yumuşak eğimli, yürünebilir)
-        k.Sphere(V(0f, -6f, -2f), V(72f, 24f, 62f), snowShade, true, true);
+        if (!k.stage) k.Sphere(V(0f, -6f, -2f), V(72f, 24f, 62f), snowShade, true, true);
         k.Sandbags(V(-4f, 5.55f, 4f), V(4f, 5.55f, 4f), 1.1f, new Color(0.75f, 0.76f, 0.72f));
         k.Rock(V(6f, 5.2f, 1f), 2.5f, rock);
         k.Rock(V(-7f, 5f, -2f), 3f, rock);
@@ -314,13 +328,17 @@ public static class WorldBuilder
         k.LogStack(V(-9f, 0f, 156f), 0f);
         Light fire = k.AddLight(V(0f, 1f, 139f), new Color(1f, 0.55f, 0.25f), 3f, 14f);
         fire.gameObject.AddComponent<LightFlicker>().baseIntensity = 3f;
-        k.Sphere(V(0f, 0.35f, 139f), V(0.6f, 0.5f, 0.6f), new Color(1f, 0.5f, 0.15f), false, false, null, true, new Color(3f, 1.2f, 0.3f));
+        if (!k.stage) k.Sphere(V(0f, 0.35f, 139f), V(0.6f, 0.5f, 0.6f), new Color(1f, 0.5f, 0.15f), false, false, null, true, new Color(3f, 1.2f, 0.3f));
 
         // telsiz kulesi
-        for (int x = -1; x <= 1; x += 2)
-            for (int z = -1; z <= 1; z += 2)
-                k.BoxOnGround(V(32f + x * 1.2f, 0f, 165f + z * 1.2f), V(0.15f, 18f, 0.15f), rock, 0f);
-        for (int i = 1; i < 6; i++) k.Box(V(32f, i * 3f, 165f), V(2.6f, 0.1f, 2.6f), rock, 0f, false);
+        if (k.stage) k.stage.Put("Mast", V(32f, 0f, 165f), 0f);
+        else
+        {
+            for (int x = -1; x <= 1; x += 2)
+                for (int z = -1; z <= 1; z += 2)
+                    k.BoxOnGround(V(32f + x * 1.2f, 0f, 165f + z * 1.2f), V(0.15f, 18f, 0.15f), rock, 0f);
+            for (int i = 1; i < 6; i++) k.Box(V(32f, i * 3f, 165f), V(2.6f, 0.1f, 2.6f), rock, 0f, false);
+        }
         Light beacon = k.AddLight(V(32f, 18.4f, 165f), new Color(1f, 0.15f, 0.1f), 3f, 12f);
         var blink = beacon.gameObject.AddComponent<LightFlicker>();
         blink.baseIntensity = 2f; blink.amount = 2f; blink.speed = 1.2f;
@@ -1087,6 +1105,7 @@ public static class WorldBuilder
                 if (cam.clearFlags == CameraClearFlags.SolidColor && cam.targetTexture == null) cam.clearFlags = CameraClearFlags.Skybox;
         }
         DynamicGI.UpdateEnvironment();
+        LivingStage.Atmosphere(theme);
     }
     #endregion
 }

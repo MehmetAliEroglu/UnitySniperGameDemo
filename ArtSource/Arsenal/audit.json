@@ -1,0 +1,110 @@
+{
+  "Eclipse": {
+    "LOD": [
+      45724,
+      15812,
+      4244
+    ],
+    "px": 4096,
+    "tracks": 10,
+    "audio": [
+      "Fire",
+      "Quiet",
+      "Seat",
+      "Bolt",
+      "Reload",
+      "Equip"
+    ],
+    "renders": 6
+  },
+  "Viper": {
+    "LOD": [
+      34308,
+      13532,
+      3320
+    ],
+    "px": 2048,
+    "tracks": 10,
+    "audio": [
+      "Fire",
+      "Quiet",
+      "Seat",
+      "Bolt",
+      "Reload",
+      "Equip"
+    ],
+    "renders": 6
+  },
+  "Phantom": {
+    "LOD": [
+      33364,
+      13228,
+      3340
+    ],
+    "px": 2048,
+    "tracks": 10,
+    "audio": [
+      "Fire",
+      "Quiet",
+      "Seat",
+      "Bolt",
+      "Reload",
+      "Equip"
+    ],
+    "renders": 6
+  },
+  "Raven": {
+    "LOD": [
+      31612,
+      12476,
+      3120
+    ],
+    "px": 2048,
+    "tracks": 10,
+    "audio": [
+      "Fire",
+      "Quiet",
+      "Seat",
+      "Bolt",
+      "Reload",
+      "Equip"
+    ],
+    "renders": 6
+  },
+  "Glacier": {
+    "LOD": [
+      34416,
+      13856,
+      3412
+    ],
+    "px": 2048,
+    "tracks": 10,
+    "audio": [
+      "Fire",
+      "Quiet",
+      "Seat",
+      "Bolt",
+      "Reload",
+      "Equip"
+    ],
+    "renders": 6
+  },
+  "Behemoth": {
+    "LOD": [
+      37664,
+      14904,
+      3456
+    ],
+    "px": 2048,
+    "tracks": 10,
+    "audio": [
+      "Fire",
+      "Quiet",
+      "Seat",
+      "Bolt",
+      "Reload",
+      "Equip"
+    ],
+    "renders": 6
+  }
+}

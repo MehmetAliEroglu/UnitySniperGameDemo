@@ -98,6 +98,16 @@ public class CareerTracker : MonoBehaviour
         killXp += 50;
         int mastery = 1;
         Count("kills");
+        if (k.vehicle)
+        {
+            // Araçla öldürme: silah ustalığı, atış serisi ve mesafe rekorları değişmez
+            if (k.isVip)
+            {
+                vipXp += 150;
+                if (Convoy.Instance && k.enemy == Convoy.Instance.Vip) Count("convoy_vip");
+            }
+            return;
+        }
 
         if (k.headshot)
         {
@@ -177,7 +187,7 @@ public class CareerTracker : MonoBehaviour
 
         // Sayaçlar ve görev meydan okumaları
         Career.SetCounter("shots", Career.Counter("shots") + shots);
-        Career.SetCounter("hits", Career.Counter("hits") + hits);
+        Career.SetCounter("hits", Career.Counter("hits") + (m ? m.SuccessfulShots : Mathf.Min(shots,hits)));
         Count("missions_played");
         // Hayatta kalma: atlatılan dalgalar
         bool survival = m && m.survivalMode;

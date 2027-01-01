@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Oyunun gerçek harita kodunu Unity olmadan çalıştırır. Adımlar: Tools/Stage/Check.cs ve dump.py -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings><LangVersion>latest</LangVersion><R>$(MSBuildThisFileDirectory)../../</R><NoWarn>CS0649;CS0660;CS0661;CS0414;CS0169</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs;$(R)Assets/_Game/Operations/Core/*.cs;$(R)Assets/_Game/LivingWorld/StageLand.cs"/>
+    <Compile Include="$(R)Assets/_Game/LivingWorld/LivingScenery.cs;$(R)Assets/_Game/LivingWorld/LivingStage.cs;$(R)Assets/_Game/LivingWorld/LivingFixture.cs;$(R)Assets/_Game/LivingWorld/LivingPlans.cs"/>
+    <Compile Include="$(R)Assets/Scripts/Game/World/WorldBuilder.cs;$(R)Assets/Scripts/Game/World/WorldKit.cs;$(R)Assets/Scripts/Game/World/WorldLayout.cs;$(R)Assets/Scripts/Game/World/MeshUtil.cs;$(R)Assets/Scripts/Game/World/ConvoyPath.cs;$(R)Assets/Scripts/Game/World/ModelLibrary.cs;$(R)Assets/Scripts/Game/Levels/LevelCatalog.cs"/>
+  </ItemGroup>
+</Project>

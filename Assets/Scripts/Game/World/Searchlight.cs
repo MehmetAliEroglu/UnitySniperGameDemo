@@ -63,7 +63,7 @@ public class Searchlight : MonoBehaviour
         if (SeesPlayer && !GameEvents.AlarmActive)
         {
             Awareness += Time.deltaTime / detectTime;
-            if (Awareness >= 1f) GameEvents.RaiseAlarm(transform.position);
+            if (Awareness >= 1f) { GameEvents.RaiseDetection(); GameEvents.RaiseAlarm(transform.position); }
         }
         else Awareness = Mathf.Max(0f, Awareness - Time.deltaTime * 0.5f);
 

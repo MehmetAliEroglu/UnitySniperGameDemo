@@ -11,6 +11,8 @@ public struct KillInfo
     public bool isVip;
     /// <summary>Aynı merminin kaçıncı öldürmesi (2+ = delip geçerek çoklu öldürme).</summary>
     public int multiKill;
+    /// <summary>Oyuncu araçla çarptı: atış istatistikleri (mesafe, seri, silah ustalığı) sayılmaz.</summary>
+    public bool vehicle;
 }
 
 /// <summary>
@@ -40,6 +42,8 @@ public static class GameEvents
     public static event Action<float, Vector3> PlayerDamaged;
     /// <summary>Oyuncu öldü.</summary>
     public static event Action PlayerDied;
+    public static event Action PlayerDetected;
+    public static void RaiseDetection() => PlayerDetected?.Invoke();
 
     /// <summary>Bu sahnede alarm çaldı mı?</summary>
     public static bool AlarmActive { get; private set; }
@@ -56,6 +60,7 @@ public static class GameEvents
         BodyFound = null;
         AlarmRaised = null;
         PlayerDamaged = null;
+        PlayerDetected = null;
         PlayerDied = null;
         AlarmActive = false;
     }
